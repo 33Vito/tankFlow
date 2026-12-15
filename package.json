@@ -1,0 +1,24 @@
+{
+  "name": "tankflow-glass-box-arena",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TankFlow: Glass Box Arena - a spectator sport for algorithms that must show their work.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "sim": "tsx scripts/sim.ts",
+    "evolve": "tsx scripts/evolve.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
