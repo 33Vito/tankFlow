@@ -103,7 +103,7 @@ export function mountLeague(root: HTMLElement): () => void {
     if (!table) return;
     const rows = table.standings();
     standings.replaceChildren(
-      h('table.standings', {},
+      h('div.hscroll', {}, h('table.standings', {},
         h('thead', {}, h('tr', {}, ...['#', 'Brain', 'Algorithm', 'P', 'W', 'D', 'L', 'Pts', 'Elo', 'Score [95% CI]', '', 'Acc', 'Dmg'].map((x) => h('th', {}, x)))),
         h('tbody', {},
           ...rows.map((r, i) => {
@@ -125,13 +125,14 @@ export function mountLeague(root: HTMLElement): () => void {
             );
           }),
         ),
-      ),
-      h('div.dim', { style: 'font-size:12px;margin-top:8px' }, table.format === 'duel' ? 'Points: win 3, draw 1. Score = (wins + draws/2) / played. Elo updated match by match (K=24).' : 'FFA points: (entrants − placement) per match. Elo uses every pair of tanks in each match.'),
+      )),
+      h('div.dim', { style: 'font-size:12px;margin-top:8px' }, table.format === 'duel' ? 'Points: win 3, draw 1. Score = (wins + draws/2) / played. Elo updated match by match (K=24).' : 'FFA points: (entrants − placement) per match. Elo uses every pair of tanks in each match.', ' Bars: 95% Wilson interval; white tick = score, grey line = 50%. Scroll the table sideways on small screens.'),
     );
 
     const ids = table.ids;
     matrix.replaceChildren(
-      h('table.matrix', {},
+      h('div.dim', { style: 'font-size:12px;margin-bottom:6px' }, 'Tap a cell to list and watch those matches.'),
+      h('div.hscroll', {}, h('table.matrix', {},
         h('tr', {}, h('th'), ...ids.map((id) => h('th', { style: `color:${getBrain(id).color}` }, getBrain(id).name.slice(0, 4)))),
         ...ids.map((a) =>
           h('tr', {},
@@ -145,7 +146,7 @@ export function mountLeague(root: HTMLElement): () => void {
             }),
           ),
         ),
-      ),
+      )),
     );
 
     // Upsets: winner's final Elo well below the loser's.
@@ -170,7 +171,7 @@ export function mountLeague(root: HTMLElement): () => void {
     const idx = new Set(table.h2h[a][b].fixtures);
     const items = table.results.filter(({ fixture }) => idx.has(fixture.index));
     detail.replaceChildren(
-      h('div.dim', { style: 'font-size:12px' }, `${getBrain(a).name} vs ${getBrain(b).name}: ${items.length} matches. Watch any of them.`),
+      h('div.dim', { style: 'font-size:12px' }, `${getBrain(a).name} vs ${getBrain(b).name}: score ${table.h2h[a][b].score}/${table.h2h[a][b].games} over ${items.length} matches. Watch any of them.`),
       ...items.map(({ fixture, result }) => matchItem(fixture, result)),
     );
   }

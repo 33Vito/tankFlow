@@ -23,7 +23,8 @@ const BULLET_TRAIL = 3;
  */
 export class ArenaRenderer {
   private ctx: CanvasRenderingContext2D;
-  private ts = 36; // pixels per tile
+  private ts = 36; // CSS pixels per tile (fractional)
+  private dpr = 1;
   private mapLayer: HTMLCanvasElement | null = null;
   private mapKey = '';
 
@@ -31,24 +32,35 @@ export class ArenaRenderer {
     this.ctx = canvas.getContext('2d')!;
   }
 
-  /** Fit the canvas to its CSS width. Returns tile size in px. */
+  /**
+   * Fit the canvas backing store to its CSS box at the device pixel ratio, so
+   * drawing stays crisp on phones (DPR 2-3.5) and after fold/unfold resizes.
+   * The tile size is fractional: the arena always fills the available width.
+   * Returns tile size in CSS px.
+   */
   fit(map: ArenaMap): number {
     const w = this.canvas.clientWidth || 864;
     const dpr = window.devicePixelRatio || 1;
-    this.ts = Math.max(12, Math.floor(w / map.cols));
-    const pw = map.cols * this.ts;
-    const ph = map.rows * this.ts;
-    if (this.canvas.width !== Math.round(pw * dpr)) {
-      this.canvas.width = Math.round(pw * dpr);
-      this.canvas.height = Math.round(ph * dpr);
-      this.mapKey = '';
+    this.dpr = dpr;
+    this.ts = w / map.cols;
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(this.ts * map.rows * dpr);
+    if (this.canvas.width !== bw || this.canvas.height !== bh) {
+      this.canvas.width = bw;
+      this.canvas.height = bh;
     }
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Scale so 1 unit = 1 CSS px, exactly covering the backing store.
+    this.ctx.setTransform(bw / w, 0, 0, bh / (this.ts * map.rows), 0, 0);
     return this.ts;
   }
 
-  /** Convert a mouse event into world coordinates. */
-  toWorld(ev: MouseEvent, map: ArenaMap): { x: number; y: number } {
+  /** Current tile size in CSS px (after the last draw). */
+  get tileSize(): number {
+    return this.ts;
+  }
+
+  /** Convert a mouse/pointer/touch-tap event into world coordinates. */
+  toWorld(ev: { clientX: number; clientY: number }, map: ArenaMap): { x: number; y: number } {
     const r = this.canvas.getBoundingClientRect();
     return { x: ((ev.clientX - r.left) / r.width) * map.cols, y: ((ev.clientY - r.top) / r.height) * map.rows };
   }
@@ -120,15 +132,19 @@ export class ArenaRenderer {
   }
 
   private mapImage(map: ArenaMap): HTMLCanvasElement {
-    const key = `${this.ts}:${map.walls.join('')}`;
+    const key = `${this.ts}:${this.dpr}:${map.walls.join('')}`;
     if (this.mapLayer && key === this.mapKey) return this.mapLayer;
-    const c = document.createElement('canvas');
+    // Rendered at device resolution, drawn back in CSS px (see fit()).
+    const c = this.mapLayer ?? document.createElement('canvas');
     const ts = this.ts;
-    c.width = map.cols * ts;
-    c.height = map.rows * ts;
+    const W = map.cols * ts;
+    const H = map.rows * ts;
+    c.width = Math.round(W * this.dpr);
+    c.height = Math.round(H * this.dpr);
     const g = c.getContext('2d')!;
+    g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
     g.fillStyle = '#0a1020';
-    g.fillRect(0, 0, c.width, c.height);
+    g.fillRect(0, 0, W, H);
     for (let r = 0; r < map.rows; r++) {
       for (let col = 0; col < map.cols; col++) {
         if ((r + col) % 2 === 0) {
@@ -142,13 +158,13 @@ export class ArenaRenderer {
     for (let col = 0; col <= map.cols; col++) {
       g.beginPath();
       g.moveTo(col * ts + 0.5, 0);
-      g.lineTo(col * ts + 0.5, c.height);
+      g.lineTo(col * ts + 0.5, H);
       g.stroke();
     }
     for (let r = 0; r <= map.rows; r++) {
       g.beginPath();
       g.moveTo(0, r * ts + 0.5);
-      g.lineTo(c.width, r * ts + 0.5);
+      g.lineTo(W, r * ts + 0.5);
       g.stroke();
     }
     for (let r = 0; r < map.rows; r++) {
@@ -341,12 +357,15 @@ export class ArenaRenderer {
     ctx.fillRect(x - w / 2, y, w, 4);
     ctx.fillStyle = t.hp > 50 ? '#4ade80' : t.hp > 25 ? '#fbbf24' : '#f87171';
     ctx.fillRect(x - w / 2, y, (w * Math.max(0, t.hp)) / 100, 4);
-    ctx.font = '600 11px system-ui';
+    // Small arenas (folded phone): smaller tags, and only the focused tank shows its state, so tags don't collide.
+    const small = ts < 24;
+    const fs = small ? 10 : 11;
+    ctx.font = `600 ${fs}px system-ui`;
     ctx.textAlign = 'center';
-    const label = th?.state ? `${m.name} · ${th.state}` : m.name;
+    const label = th?.state && (!small || focused) ? `${m.name} · ${th.state}` : m.name;
     ctx.fillStyle = '#000000aa';
     const tw = ctx.measureText(label).width + 8;
-    ctx.fillRect(x - tw / 2, y - 15, tw, 13);
+    ctx.fillRect(x - tw / 2, y - fs - 4, tw, fs + 2);
     ctx.fillStyle = m.color;
     ctx.fillText(label, x, y - 5);
     ctx.textAlign = 'left';
@@ -413,7 +432,7 @@ export class ArenaRenderer {
     ctx.save();
     ctx.font = '12px system-ui';
     ctx.textAlign = 'left';
-    const lines = wrap(ctx, text, 230);
+    const lines = wrap(ctx, text, Math.min(230, map.cols * ts * 0.5));
     const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16;
     const h = lines.length * 15 + 10;
     let x = t.x * ts + 0.6 * ts;

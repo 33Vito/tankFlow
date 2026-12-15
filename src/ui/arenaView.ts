@@ -38,6 +38,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   let prediction: number | null | undefined; // undefined = not asked yet
   let showAllMarkers = false;
   const opts: RenderOptions = { paths: true, aim: true, forces: true, ghosts: true, bubbles: 'focus' };
+  let panelTab: 'minds' | 'comm' | 'moments' = 'minds'; // narrow screens only
   let raf = 0;
   let last = performance.now();
   let feedCount = -1;
@@ -54,46 +55,73 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   const playBtn = h('button', { title: 'Space' }, '▶') as HTMLButtonElement;
   const speedSel = h('select', {}, ...SPEEDS.map((s) => h('option', { value: s, selected: s === 1 }, `${s}×`))) as HTMLSelectElement;
   const scrub = h('input', { type: 'range', min: 0, max: 0, value: 0 }) as HTMLInputElement;
-  const markers = h('div');
+  const markers = h('div.marks');
   const timeline = h('div.timeline', {}, markers, scrub);
   const clockEl = h('span.clock');
   const feed = h('div.feed');
   const highlights = h('div.highlights');
   const minds = h('div.minds');
   const toggles = h('div.toggles');
+  const setupSummary = h('div.setup-summary.dim');
+  const tabBtns = {
+    minds: h('button', { type: 'button', onclick: () => setPanelTab('minds') }, '🧠 Minds'),
+    comm: h('button', { type: 'button', onclick: () => setPanelTab('comm') }, '🎙 Commentary'),
+    moments: h('button', { type: 'button', onclick: () => setPanelTab('moments') }, '⭐ Moments', h('span.n')),
+  };
+  const tabs = h('div.a-tabs', { role: 'tablist' }, tabBtns.minds, tabBtns.comm, tabBtns.moments);
 
   const runBtn = h('button.primary', { onclick: () => start() }, 'Run match');
-  const diceBtn = h('button', { title: 'New random seed', onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, '🎲 New seed');
-  const shareBtn = h('button', { title: 'Copy a link that reproduces this exact match', onclick: () => share() }, '🔗 Share');
+  const diceBtn = h('button', { title: 'New random seed', onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, '🎲', h('span.long', {}, ' New seed'));
+  const shareBtn = h('button', { title: 'Copy a link that reproduces this exact match', onclick: () => share() }, '🔗', h('span.long', {}, ' Share'));
 
-  root.replaceChildren(
-    h('div.setup', {},
-      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'LINEUP (2–6 brains · click to add/remove · shift-click for a clone)'), chips),
-      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'SEED'), seedInput),
-      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'RULES'), rulesSel),
-      h('div.row', { style: 'align-self:flex-end' }, runBtn, diceBtn, shareBtn),
-      h('div', { style: 'flex-basis:100%' }, rulesBlurb),
-    ),
-    h('div.arena-grid', {},
-      h('div', {},
-        stage,
-        h('div.transport', {},
-          h('button', { title: 'Back 1 s', onclick: () => seek(index - 30) }, '⏪'),
-          playBtn,
-          h('button', { title: 'Step one tick (→)', onclick: () => { playing = false; seek(index + 1); } }, '⏭'),
-          speedSel,
-          timeline,
-          clockEl,
-        ),
-        toggles,
-        h('div.below', {},
-          h('div.card', {}, h('h3', {}, '🎙 Commentary'), feed),
-          h('div.card', {}, h('h3', {}, '⭐ Key moments'), h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'Slow-motion replays of the moments that decided the match. Spoiler-free: they appear once you have watched them.'), highlights),
-        ),
-      ),
-      h('div', {}, h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'MINDS: what each brain is thinking right now (click to focus)'), minds),
-    ),
+  const setupToggle = h('button.setup-toggle', { type: 'button', title: 'Show lineup, seed and rules', onclick: () => {
+    const open = setup.classList.toggle('open');
+    setupToggle.textContent = open ? '✕ Setup' : '⚙ Setup';
+  } }, '⚙ Setup');
+  const overlaysBtn = h('button.overlays-btn', { type: 'button', title: 'Overlay options', onclick: () => {
+    const open = toggles.classList.toggle('open');
+    overlaysBtn.classList.toggle('primary', open);
+  } }, '👁');
+  const opt = (label: string, el: HTMLElement) => h('div.stack.setup-opt', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, label), el);
+  const setup = h('div.setup', {},
+    opt('LINEUP (2–6 brains · tap to add/remove · long-press or shift-click for a clone)', chips),
+    opt('SEED', seedInput),
+    opt('RULES', rulesSel),
+    h('div.row', { style: 'align-self:flex-end' }, runBtn, diceBtn, shareBtn, setupToggle),
+    setupSummary,
+    h('div.setup-opt', { style: 'flex-basis:100%' }, rulesBlurb),
   );
+  const grid = h('div.arena-grid', { 'data-tab': panelTab },
+    h('div.a-main', {},
+      stage,
+      h('div.transport', {},
+        h('button', { title: 'Back 1 s', 'aria-label': 'Back 1 second', onclick: () => seek(index - 30) }, '⏪'),
+        playBtn,
+        h('button', { title: 'Step one tick (→)', 'aria-label': 'Step one tick', onclick: () => { playing = false; seek(index + 1); } }, '⏭'),
+        speedSel,
+        overlaysBtn,
+        timeline,
+        clockEl,
+      ),
+      toggles,
+    ),
+    tabs,
+    h('div.p-minds', {}, h('div.dim.minds-hint', {}, 'MINDS: what each brain is thinking right now (tap a card or a tank to focus)'), minds),
+    h('div.card.p-comm', {}, h('h3', {}, '🎙 Commentary'), feed),
+    h('div.card.p-moments', {}, h('h3', {}, '⭐ Key moments'), h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'Slow-motion replays of the moments that decided the match. Spoiler-free: they appear once you have watched them.'), highlights),
+  );
+  root.replaceChildren(setup, grid);
+
+  function setPanelTab(t: typeof panelTab) {
+    panelTab = t;
+    grid.dataset.tab = t;
+    for (const [k, b] of Object.entries(tabBtns)) {
+      b.classList.toggle('on', k === t);
+      b.setAttribute('aria-selected', String(k === t));
+    }
+  }
+  setPanelTab(panelTab);
+  const isStacked = () => window.matchMedia('(max-width: 899px)').matches;
 
   const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, title: string) => {
     const cb = h('input', { type: 'checkbox', checked: get(), onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); draw(); } });
@@ -111,12 +139,20 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
 
   // ---- Setup controls -------------------------------------------------------
   function renderChips() {
+    renderSummary();
     chips.replaceChildren(
       ...BRAINS.map((b) => {
         const n = lineup.filter((id) => id === b.id).length;
         return h(`span.chip${n ? '.on' : ''}`, {
           style: `color:${b.color}`,
-          title: `${b.algorithm}: ${b.description}\nClick to add/remove. Shift-click adds a duplicate.`,
+          title: `${b.algorithm}: ${b.description}\nClick to add/remove. Shift-click or long-press adds a duplicate.`,
+          role: 'button',
+          // Long-press on touch (and right-click on desktop) fires contextmenu: add a clone.
+          oncontextmenu: (e: MouseEvent) => {
+            e.preventDefault();
+            if (lineup.length < 6) lineup.push(b.id);
+            renderChips();
+          },
           onclick: (e: MouseEvent) => {
             const i = lineup.lastIndexOf(b.id);
             if (e.shiftKey) {
@@ -133,7 +169,13 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   rulesSel.onchange = () => {
     rules = rulesSel.value;
     rulesBlurb.textContent = getPreset(rules).blurb;
+    renderSummary();
   };
+  seedInput.oninput = () => renderSummary();
+  function renderSummary() {
+    const names = lineup.map((id) => BRAINS.find((b) => b.id === id)!.name);
+    setupSummary.textContent = `${names.join(' · ')} — seed ${seedInput.value} — ${getPreset(rules).name}`;
+  }
   rulesBlurb.textContent = getPreset(rules).blurb;
   playBtn.onclick = () => togglePlay();
   speedSel.onchange = () => {
@@ -149,7 +191,8 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     const p = renderer.toWorld(ev, loaded.match.map);
     const f = loaded.frames[index];
     let best: number | null = null;
-    let bd = 0.9;
+    // Hit radius: 0.9 tiles, but at least ~22 CSS px so a fingertip can hit a tank on a small screen.
+    let bd = Math.max(0.9, 22 / renderer.tileSize);
     for (const t of f.tanks) {
       const d = Math.hypot(t.x - p.x, t.y - p.y);
       if (d < bd) {
@@ -158,6 +201,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
       }
     }
     setFocus(best === focus ? null : best);
+    if (focus !== null && isStacked()) setPanelTab('minds');
   };
 
   // ---- Match lifecycle ------------------------------------------------------
@@ -174,6 +218,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     });
     const comments = commentate(match.frames, meta, match.map, seed, result);
     loaded = { match, frames: match.frames, result, meta, comments, moments: keyMoments(comments) };
+    canvas.style.setProperty('--ar', String(match.map.cols / match.map.rows));
     console.info(`[tankflow] simulated ${result.ticks} ticks in ${(performance.now() - t0).toFixed(0)} ms, hash ${result.hash}`);
     history.replaceState(null, '', arenaLink({ seed, lineup, rules, genome }));
     index = 0;
@@ -201,7 +246,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     overlay.replaceChildren(
       h('div.box', {},
         h('h2', {}, 'Who wins? Call it.'),
-        h('div.dim', {}, 'Same seed, same match, every time. Make your prediction, then watch the algorithms think.'),
+        h('div.dim.desc', {}, 'Same seed, same match, every time. Make your prediction, then watch the algorithms think.'),
         h('div.picks', {}, ...loaded.match.tanks.map((t, i) => h('button', { style: `border-color:${loaded!.meta[i].color};color:${loaded!.meta[i].color}`, onclick: () => { prediction = i; go(); } }, `${t.name}`))),
         h('button.primary', { onclick: () => { prediction = null; go(); } }, 'Just watch ▶'),
       ),
@@ -231,7 +276,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
           h('button', { onclick: () => { overlay.style.display = 'none'; seek(0); playing = true; } }, '↺ Watch again'),
           h('button.primary', { onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, 'Rematch on a new map'),
         ),
-        h('button', { onclick: () => (overlay.style.display = 'none') }, 'Close'),
+        h('button.close', { title: 'Close', 'aria-label': 'Close', onclick: () => (overlay.style.display = 'none') }, '✕'),
       ),
     );
   }
@@ -239,10 +284,10 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   function share() {
     const url = location.href.split('#')[0] + arenaLink({ seed, lineup, rules, genome });
     navigator.clipboard?.writeText(url).then(
-      () => (shareBtn.textContent = '✓ Link copied'),
+      () => shareBtn.replaceChildren('✓', h('span.long', {}, ' Link copied')),
       () => prompt('Copy this link:', url),
     );
-    setTimeout(() => (shareBtn.textContent = '🔗 Share'), 1500);
+    setTimeout(() => shareBtn.replaceChildren('🔗', h('span.long', {}, ' Share')), 1500);
   }
 
   // ---- Playback -------------------------------------------------------------
@@ -332,7 +377,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
       const intent = h('div.intent');
       const body = h('div');
       const stats = h('div.stats');
-      const root = h('div.mind', { style: `--c:${m.color}`, onclick: () => setFocus(focus === i ? null : i) },
+      const root = h('div.mind', { style: `--c:${m.color}`, role: 'button', tabindex: 0, 'aria-label': `Focus ${t.name}`, onclick: () => setFocus(focus === i ? null : i), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') setFocus(focus === i ? null : i); } },
         h('div.head', {}, h('span.name', {}, t.name), h('span.algo', {}, m.algorithm), badge),
         h('div.hp', {}, hp),
         intent,
@@ -444,6 +489,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
 
   function renderHighlights() {
     const vm = visibleMoments();
+    tabBtns.moments.querySelector('.n')!.textContent = vm.length ? String(vm.length) : '';
     highlights.replaceChildren(
       ...(vm.length
         ? vm.map(({ m, k }) => h('button', { onclick: () => playHighlight(k) }, h('span.mono.dim', {}, `▶ ${clock(m.tick)} `), m.text))
@@ -466,8 +512,12 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     }
   };
   window.addEventListener('keydown', onKey);
+  // Fold/unfold, rotation, split-screen and DPR changes: re-fit the canvas and
+  // redraw the current frame. Match state lives in this closure, so nothing resets.
   const onResize = () => draw();
   window.addEventListener('resize', onResize);
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => draw()) : null;
+  ro?.observe(stage);
 
   renderChips();
   start();
@@ -476,6 +526,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);
+    ro?.disconnect();
   };
 }
 

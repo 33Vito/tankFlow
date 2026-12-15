@@ -48,8 +48,8 @@ export function mountLab(root: HTMLElement): () => void {
     ),
     h('div.lab-grid', {},
       h('div.stack', {},
-        h('div.card', {}, h('h3', {}, 'Fitness over generations'), chart, legend(), insight),
-        h('div.card', {}, h('h3', {}, 'Population DNA (columns = genomes ranked by fitness, rows = genes)'), dna, h('div.dim', { style: 'font-size:12px;margin-top:6px' }, 'Bright = high gene value. Watch the columns converge as evolution settles on a strategy, and as diversity collapses.')),
+        h('div.card', {}, h('h3', {}, 'Fitness over generations'), h('div.hscroll', {}, chart), legend(), insight),
+        h('div.card', {}, h('h3', {}, 'Population DNA (columns = genomes ranked by fitness, rows = genes)'), h('div.hscroll', {}, dna), h('div.dim', { style: 'font-size:12px;margin-top:6px' }, 'Bright = high gene value. Watch the columns converge as evolution settles on a strategy, and as diversity collapses.')),
       ),
       h('div.card', {},
         h('h3', {}, 'Current champion genome'),
@@ -135,6 +135,7 @@ export function mountLab(root: HTMLElement): () => void {
     insight.replaceChildren(...insightText(evo));
   }
 
+  // Redraw charts when the window changes size (fold/unfold, rotation); evolution state is kept.
   const onResize = () => renderAll();
   window.addEventListener('resize', onResize);
   reset();
@@ -220,6 +221,8 @@ function drawChart(canvas: HTMLCanvasElement, hist: GenerationStats[]) {
 }
 
 function drawDna(canvas: HTMLCanvasElement, evo: Evolution | null) {
+  // Keep every genome column >= 12 px wide; on phones the canvas scrolls inside its container.
+  canvas.style.minWidth = `${130 + (evo?.population.length ?? 12) * 12}px`;
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth || 600;
   const hgt = canvas.clientHeight || 150;
