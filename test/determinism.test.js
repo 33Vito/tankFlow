@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createSimulation, runMatch } from '../src/core/engine.js';
+import { MODE_IDS } from '../src/core/modes.js';
 import { decodeMatchConfig, encodeMatchConfig } from '../src/core/replay.js';
 import { BUILTIN_STRATEGY_IDS } from '../src/strategies/index.js';
 
@@ -105,6 +106,69 @@ describe('Determinism, overlay parity, and pure core guarantees', () => {
     assert.equal(replayed.stateHash, original.stateHash);
     assert.equal(replayed.winnerId, original.winnerId);
     assert.equal(replayed.ticks, original.ticks);
+  });
+
+  it('guarantees per-mode determinism (same seed == hash, different seed != hash) and overlay hash parity across all 5 modes', () => {
+    for (const gameMode of MODE_IDS) {
+      const cfgA = {
+        seed: `mode-det-A-${gameMode}`,
+        mapId: gameMode === 'ctf' ? 'open-yard' : 'warp-nexus',
+        gameMode,
+        mutators: ['meteor-shower'],
+        entrants: BUILTIN_STRATEGY_IDS,
+        maxTicks: 320,
+      };
+      const r1 = runMatch({ ...cfgA, collectDebug: false });
+      const r2 = runMatch({ ...cfgA, collectDebug: true });
+      const rDiff = runMatch({ ...cfgA, seed: `mode-det-B-${gameMode}`, collectDebug: false });
+
+      assert.equal(r1.stateHash, r2.stateHash, `Overlay parity broke in mode ${gameMode}`);
+      assert.notEqual(r1.stateHash, rDiff.stateHash, `Different seeds collided in mode ${gameMode}`);
+    }
+  });
+
+  it('isolates MonteCarlo weapon PRNG stream from opponent strategy RNG streams', () => {
+    const seqWithFlak = [];
+    const seqWithoutFlak = [];
+
+    const makeObserverBot = (bucket) => ({
+      manifest: { id: 'rng-probe', name: 'Probe', paradigm: 'Test', tagline: '', color: '#fff', version: '1' },
+      decide(_obs, rng) {
+        bucket.push(rng.next());
+        return { throttle: 0, turn: 0, fire: false };
+      },
+    });
+
+    const mcFire = {
+      manifest: { id: 'monte-carlo', name: 'MC', paradigm: 'Test', tagline: '', color: '#bf00ff', version: '2' },
+      decide() {
+        return { throttle: 0, turn: 0, aimAngle: 0, fire: true };
+      },
+    };
+    const mcIdle = {
+      manifest: { id: 'monte-carlo', name: 'MC', paradigm: 'Test', tagline: '', color: '#bf00ff', version: '2' },
+      decide() {
+        return { throttle: 0, turn: 0, fire: false };
+      },
+    };
+
+    runMatch({
+      seed: 'weapon-rng-iso',
+      mapId: 'open-yard',
+      entrants: [mcFire, makeObserverBot(seqWithFlak)],
+      maxTicks: 90,
+      enablePickups: false,
+    });
+    runMatch({
+      seed: 'weapon-rng-iso',
+      mapId: 'open-yard',
+      entrants: [mcIdle, makeObserverBot(seqWithoutFlak)],
+      maxTicks: 90,
+      enablePickups: false,
+    });
+
+    assert.equal(seqWithFlak.length, 90);
+    assert.deepEqual(seqWithFlak, seqWithoutFlak, 'Weapon PRNG draws must never perturb opponent RNG');
   });
 
   it('contains zero DOM, window, Date.now, or Math.random references in pure simulation dirs (core, strategies, tournament)', async () => {

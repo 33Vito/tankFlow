@@ -1,5 +1,6 @@
 /**
- * Deterministic arena generation, map presets, grid helpers, and DDA raycasting / LOS.
+ * Deterministic arena generation, map presets (4 Round 1 + 2 Overdrive Hazard Arenas),
+ * grid helpers, and exact Amanatides-Woo DDA raycasting / LOS with wall face normals.
  * Zero DOM dependencies.
  */
 
@@ -9,9 +10,17 @@ import {
   BRICK_MAX_HP,
   DEFAULT_FOG_RADIUS,
   TILE_BRICK,
+  TILE_CONVEYOR_E,
+  TILE_CONVEYOR_N,
+  TILE_CONVEYOR_S,
+  TILE_CONVEYOR_W,
+  TILE_EMP_FLOOR,
   TILE_EMPTY,
+  TILE_LAVA,
   TILE_SIZE,
   TILE_STEEL,
+  TILE_TELEPORT_A,
+  TILE_TELEPORT_B,
 } from './constants.js';
 import { deriveRng } from './prng.js';
 
@@ -21,6 +30,7 @@ import { deriveRng } from './prng.js';
  * @property {string} name
  * @property {string} description
  * @property {number} defaultFogRadius
+ * @property {boolean} [hasHazards]
  */
 
 /** @type {readonly MapPresetMeta[]} */
@@ -30,24 +40,42 @@ export const MAP_PRESETS = Object.freeze([
     name: 'Open Yard',
     description: 'Spacious center with light steel pillars and destructible brick cover clusters.',
     defaultFogRadius: Infinity,
+    hasHazards: false,
   },
   {
     id: 'destructible-maze',
     name: 'Destructible Maze',
     description: 'Corridors partitioned by breachable brick barricades and steel corner anchors.',
     defaultFogRadius: Infinity,
+    hasHazards: false,
   },
   {
     id: 'crossfire-pillars',
     name: 'Crossfire Pillars',
     description: 'Crisp firing lanes, symmetrical steel pillars, and contested brick bunkers.',
     defaultFogRadius: Infinity,
+    hasHazards: false,
   },
   {
     id: 'fog-labyrinth',
     name: 'Fog Labyrinth',
     description: 'Sightline-breaking alcoves under fog-of-war radar limits.',
     defaultFogRadius: DEFAULT_FOG_RADIUS,
+    hasHazards: false,
+  },
+  {
+    id: 'reactor-foundry',
+    name: 'Reactor Foundry',
+    description: 'Central molten magma moat with breachable brick bridges and perimeter turbo conveyors.',
+    defaultFogRadius: Infinity,
+    hasHazards: true,
+  },
+  {
+    id: 'warp-nexus',
+    name: 'Warp Nexus',
+    description: 'Dual paired warp portals, central Voltaic EMP pulse grid, and ricochet steel baffles.',
+    defaultFogRadius: Infinity,
+    hasHazards: true,
   },
 ]);
 
@@ -105,16 +133,51 @@ export function getTile(tiles, cols, rows, col, row) {
 }
 
 /**
+ * True only for physically solid impassable wall tiles (Steel and Brick).
+ * Passable hazards (Lava, Conveyors, EMP floor, Warp Portals) return false.
  * @param {number} tile
  * @returns {boolean}
  */
 export function isSolidTile(tile) {
-  return tile !== TILE_EMPTY;
+  return tile === TILE_STEEL || tile === TILE_BRICK;
+}
+
+/**
+ * True if tile is a passable conveyor belt.
+ * @param {number} tile
+ * @returns {boolean}
+ */
+export function isConveyorTile(tile) {
+  return (
+    tile === TILE_CONVEYOR_N ||
+    tile === TILE_CONVEYOR_E ||
+    tile === TILE_CONVEYOR_S ||
+    tile === TILE_CONVEYOR_W
+  );
+}
+
+/**
+ * True if tile is a paired warp portal.
+ * @param {number} tile
+ * @returns {boolean}
+ */
+export function isPortalTile(tile) {
+  return tile === TILE_TELEPORT_A || tile === TILE_TELEPORT_B;
+}
+
+/**
+ * True if tile is a damaging or interactive hazard tile.
+ * @param {number} tile
+ * @returns {boolean}
+ */
+export function isHazardTile(tile) {
+  return tile >= TILE_LAVA && tile <= TILE_TELEPORT_B;
 }
 
 /**
  * Exact Amanatides-Woo DDA grid raycast.
  * Stops on first solid tile (steel or brick) or at maxDist.
+ * Also reports exact outward surface normal (normalX, normalY) for reflections.
  * @param {Uint8Array} tiles
  * @param {number} cols
  * @param {number} rows
@@ -123,7 +186,7 @@ export function isSolidTile(tile) {
  * @param {number} y0
  * @param {number} angle
  * @param {number} maxDist
- * @returns {{ hit: boolean, dist: number, x: number, y: number, col: number, row: number, tile: number }}
+ * @returns {{ hit: boolean, dist: number, x: number, y: number, col: number, row: number, tile: number, normalX: number, normalY: number }}
  */
 export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
   const dx = Math.cos(angle);
@@ -134,7 +197,17 @@ export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
 
   const startTile = getTile(tiles, cols, rows, col, row);
   if (isSolidTile(startTile)) {
-    return { hit: true, dist: 0, x: x0, y: y0, col, row, tile: startTile };
+    return {
+      hit: true,
+      dist: 0,
+      x: x0,
+      y: y0,
+      col,
+      row,
+      tile: startTile,
+      normalX: -dx,
+      normalY: -dy,
+    };
   }
 
   const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
@@ -158,16 +231,47 @@ export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
   }
 
   let dist = 0;
+  let normalX = 0;
+  let normalY = 0;
   const maxSteps = cols + rows + 4;
+
   for (let i = 0; i < maxSteps; i++) {
-    if (tMaxX < tMaxY) {
+    if (Math.abs(tMaxX - tMaxY) < 1e-9) {
+      dist = tMaxX;
+      tMaxX += tDeltaX;
+      tMaxY += tDeltaY;
+      const xSolid = isSolidTile(getTile(tiles, cols, rows, col + stepX, row));
+      const ySolid = isSolidTile(getTile(tiles, cols, rows, col, row + stepY));
+      if (ySolid && !xSolid) {
+        // Grazing a grid seam along a flat horizontal wall
+        row += stepY;
+        normalX = 0;
+        normalY = -stepY;
+      } else if (xSolid && !ySolid) {
+        // Grazing a grid seam along a flat vertical wall
+        col += stepX;
+        normalX = -stepX;
+        normalY = 0;
+      } else {
+        // True concave or convex corner
+        col += stepX;
+        row += stepY;
+        const inv = 1 / Math.SQRT2;
+        normalX = -stepX * inv;
+        normalY = -stepY * inv;
+      }
+    } else if (tMaxX < tMaxY) {
       dist = tMaxX;
       tMaxX += tDeltaX;
       col += stepX;
+      normalX = -stepX;
+      normalY = 0;
     } else {
       dist = tMaxY;
       tMaxY += tDeltaY;
       row += stepY;
+      normalX = 0;
+      normalY = -stepY;
     }
 
     if (dist > maxDist) {
@@ -179,6 +283,8 @@ export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
         col,
         row,
         tile: TILE_EMPTY,
+        normalX: 0,
+        normalY: 0,
       };
     }
 
@@ -192,6 +298,8 @@ export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
         col,
         row,
         tile,
+        normalX,
+        normalY,
       };
     }
   }
@@ -204,6 +312,8 @@ export function castRay(tiles, cols, rows, tileSize, x0, y0, angle, maxDist) {
     col,
     row,
     tile: TILE_EMPTY,
+    normalX: 0,
+    normalY: 0,
   };
 }
 
@@ -270,7 +380,7 @@ function setSymTile(tiles, cols, rows, col, row, value) {
  * @param {number} centerRow
  * @param {number} radius
  */
-function clearPocket(tiles, cols, rows, centerCol, centerRow, radius = 1) {
+export function clearPocket(tiles, cols, rows, centerCol, centerRow, radius = 1) {
   for (let dr = -radius; dr <= radius; dr++) {
     for (let dc = -radius; dc <= radius; dc++) {
       const c = centerCol + dc;
@@ -283,8 +393,7 @@ function clearPocket(tiles, cols, rows, centerCol, centerRow, radius = 1) {
 }
 
 /**
- * Guarantee all spawn tiles are reachable from one another without passing through steel
- * (bricks may be traversed/breached; also clears an empty path if completely steel-walled).
+ * Guarantee all spawn tiles are reachable from one another without passing through steel.
  * @param {Uint8Array} tiles
  * @param {number} cols
  * @param {number} rows
@@ -312,7 +421,6 @@ function ensureConnectivity(tiles, cols, rows, spawnTiles) {
       if (nc <= 0 || nc >= cols - 1 || nr <= 0 || nr >= rows - 1) continue;
       const nIdx = nr * cols + nc;
       if (visited[nIdx]) continue;
-      // Treat EMPTY and BRICK as passable for strategic connectivity
       if (tiles[nIdx] !== TILE_STEEL) {
         visited[nIdx] = 1;
         queue.push(nIdx);
@@ -320,7 +428,6 @@ function ensureConnectivity(tiles, cols, rows, spawnTiles) {
     }
   }
 
-  // If any spawn is disconnected by steel, carve an L-shaped corridor of empty/brick tiles to center
   const centerC = Math.floor(cols / 2);
   const centerR = Math.floor(rows / 2);
   for (const sp of spawnTiles) {
@@ -367,13 +474,11 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
   const rng = deriveRng(seed, `map:${preset.id}`, 0);
 
   if (preset.id === 'open-yard') {
-    // 4 classic inner steel anchors with slight seeded offset
     const ox = rng.int(0, 1);
     const oy = rng.int(0, 1);
     setSymTile(tiles, cols, rows, 6 + ox, 5 + oy, TILE_STEEL);
     setSymTile(tiles, cols, rows, 6 + ox, 10 - oy, TILE_STEEL);
 
-    // Seeded destructible brick barricades (L-shapes and short walls)
     const clusters = 7;
     for (let i = 0; i < clusters; i++) {
       const c = rng.int(3, Math.floor(cols / 2));
@@ -387,7 +492,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
       }
     }
   } else if (preset.id === 'destructible-maze') {
-    // Ribbed corridor walls with steel pillars and breachable brick partitions
     for (let c = 4; c <= cols - 5; c += 4) {
       const gapRow = rng.int(3, rows - 4);
       for (let r = 2; r <= rows - 3; r++) {
@@ -396,7 +500,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
         setSymTile(tiles, cols, rows, c, r, isAnchor ? TILE_STEEL : TILE_BRICK);
       }
     }
-    // Horizontal cross-ribs (including concave pockets that challenge greedy bots)
     for (let r = 4; r <= rows - 5; r += 4) {
       const startC = rng.int(5, 8);
       for (let c = startC; c < startC + 4; c++) {
@@ -405,7 +508,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
         }
       }
     }
-    // Central brick vault with doorway
     const doorSide = rng.int(0, 1);
     for (let dc = -2; dc <= 2; dc++) {
       const c = Math.floor(cols / 2) + dc;
@@ -413,13 +515,11 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
       setSymTile(tiles, cols, rows, c, 6, TILE_BRICK);
     }
   } else if (preset.id === 'crossfire-pillars') {
-    // Crisp grid of steel pillars creating sightline lanes
     for (let c = 5; c <= cols - 6; c += 4) {
       for (let r = 4; r <= rows - 5; r += 3) {
         setSymTile(tiles, cols, rows, c, r, TILE_STEEL);
       }
     }
-    // Seeded brick cover slabs flanking pillars
     for (let c = 5; c <= Math.floor(cols / 2); c += 4) {
       for (let r = 4; r <= rows - 5; r += 3) {
         const dir = rng.int(0, 3);
@@ -431,7 +531,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
         }
       }
     }
-    // Contested central brick bunker
     const midC = Math.floor(cols / 2);
     const midR = Math.floor(rows / 2);
     if (rng.chance(0.5)) {
@@ -442,7 +541,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
       setSymTile(tiles, cols, rows, midC - 1, midR - 1, TILE_BRICK);
     }
   } else if (preset.id === 'fog-labyrinth') {
-    // Sightline-breaking steel baffles + rich brick cover alcoves
     const baffles = 9;
     for (let i = 0; i < baffles; i++) {
       const c = rng.int(3, Math.floor(cols / 2));
@@ -454,7 +552,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
       setSymTile(tiles, cols, rows, extC, r, TILE_BRICK);
       setSymTile(tiles, cols, rows, c, extR, TILE_BRICK);
     }
-    // Additional scattered cover bricks to create ambush corners
     for (let i = 0; i < 12; i++) {
       const c = rng.int(3, Math.floor(cols / 2));
       const r = rng.int(2, rows - 3);
@@ -462,6 +559,84 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
         setSymTile(tiles, cols, rows, c, r, TILE_BRICK);
       }
     }
+  } else if (preset.id === 'reactor-foundry') {
+    // Perimeter neon turbo conveyor speedway (clockwise or counter-clockwise per seed)
+    const cw = rng.chance(0.5);
+    for (let c = 4; c <= cols - 5; c++) {
+      tiles[1 * cols + c] = cw ? TILE_CONVEYOR_E : TILE_CONVEYOR_W;
+      tiles[(rows - 2) * cols + c] = cw ? TILE_CONVEYOR_W : TILE_CONVEYOR_E;
+    }
+    for (let r = 4; r <= rows - 5; r++) {
+      tiles[r * cols + 1] = cw ? TILE_CONVEYOR_N : TILE_CONVEYOR_S;
+      tiles[r * cols + (cols - 2)] = cw ? TILE_CONVEYOR_S : TILE_CONVEYOR_N;
+    }
+
+    // Central molten magma moat ring around an elevated 4x2 core island
+    const midC = Math.floor(cols / 2); // 12
+    const midR = Math.floor(rows / 2); // 8
+    for (let r = midR - 3; r <= midR + 2; r++) {
+      for (let c = midC - 4; c <= midC + 3; c++) {
+        const isRing =
+          r === midR - 3 || r === midR + 2 || c === midC - 4 || c === midC + 3;
+        if (isRing) {
+          tiles[r * cols + c] = TILE_LAVA;
+        }
+      }
+    }
+
+    // 4 bridge approaches across the magma moat (open crossing flanked by breachable brick barricades)
+    // North & South bridges
+    tiles[(midR - 3) * cols + (midC - 1)] = TILE_EMPTY;
+    tiles[(midR - 3) * cols + midC] = TILE_EMPTY;
+    tiles[(midR + 2) * cols + (midC - 1)] = TILE_EMPTY;
+    tiles[(midR + 2) * cols + midC] = TILE_EMPTY;
+    // West & East bridges (breachable brick gates + narrow pass)
+    tiles[(midR - 1) * cols + (midC - 4)] = TILE_EMPTY;
+    tiles[midR * cols + (midC - 4)] = TILE_BRICK;
+    tiles[(midR - 1) * cols + (midC + 3)] = TILE_BRICK;
+    tiles[midR * cols + (midC + 3)] = TILE_EMPTY;
+
+    // Foundry steel pylons & brick forge shields
+    const ox = rng.int(0, 1);
+    setSymTile(tiles, cols, rows, 5 + ox, 5, TILE_STEEL);
+    setSymTile(tiles, cols, rows, 5 + ox, 10, TILE_STEEL);
+    setSymTile(tiles, cols, rows, 9, 3, TILE_BRICK);
+    setSymTile(tiles, cols, rows, 10, 3, TILE_BRICK);
+    setSymTile(tiles, cols, rows, 4, 7, TILE_BRICK);
+    setSymTile(tiles, cols, rows, 4, 8, TILE_BRICK);
+  } else if (preset.id === 'warp-nexus') {
+    // Central Voltaic EMP Pulse Grid (4x4 pulsing capacitor floor)
+    const midC = Math.floor(cols / 2);
+    const midR = Math.floor(rows / 2);
+    for (let r = midR - 2; r <= midR + 1; r++) {
+      for (let c = midC - 2; c <= midC + 1; c++) {
+        tiles[r * cols + c] = TILE_EMP_FLOOR;
+      }
+    }
+
+    // Angled steel ricochet baffles framing the central nexus
+    const jitter = rng.int(0, 1);
+    setSymTile(tiles, cols, rows, midC - 4, midR - 3, TILE_STEEL);
+    setSymTile(tiles, cols, rows, midC - 5, midR - 2, TILE_STEEL);
+    setSymTile(tiles, cols, rows, midC - 4, midR + 2, TILE_STEEL);
+    setSymTile(tiles, cols, rows, 7 + jitter, 3, TILE_STEEL);
+    setSymTile(tiles, cols, rows, 7 + jitter, 12, TILE_STEEL);
+
+    // Flanking brick cover bunkers
+    setSymTile(tiles, cols, rows, midC - 3, midR - 1, TILE_BRICK);
+    setSymTile(tiles, cols, rows, midC - 3, midR, TILE_BRICK);
+    setSymTile(tiles, cols, rows, 4, midR - 1, TILE_BRICK);
+    setSymTile(tiles, cols, rows, 4, midR, TILE_BRICK);
+    setSymTile(tiles, cols, rows, midC - 1, 3, TILE_BRICK);
+    setSymTile(tiles, cols, rows, midC, 3, TILE_BRICK);
+
+    // 2 symmetrical Warp Portal pairs:
+    // Pair A (Cyan): NW <-> SE
+    tiles[4 * cols + 5] = TILE_TELEPORT_A;
+    tiles[(rows - 5) * cols + (cols - 6)] = TILE_TELEPORT_A;
+    // Pair B (Magenta): NE <-> SW
+    tiles[4 * cols + (cols - 6)] = TILE_TELEPORT_B;
+    tiles[(rows - 5) * cols + 5] = TILE_TELEPORT_B;
   }
 
   // Slight seeded spawn jitter (keeps symmetry while varying exact start geometry per seed)
@@ -489,13 +664,30 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
     };
   });
 
-  // Always clear a comfortable 3x3 pocket around each spawn point & the very center
+  // Preserve portals in warp-nexus when clearing spawn pockets (spawns are far from portals anyway,
+  // but avoid wiping portal tiles if jitter brings a pocket edge adjacent)
   for (const sp of spawnTiles) {
-    clearPocket(tiles, cols, rows, sp.col, sp.row, 1);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const c = sp.col + dc;
+        const r = sp.row + dr;
+        if (c > 0 && c < cols - 1 && r > 0 && r < rows - 1) {
+          const cur = tiles[r * cols + c];
+          if (!isPortalTile(cur) && !isConveyorTile(cur)) {
+            tiles[r * cols + c] = TILE_EMPTY;
+          }
+          // Guarantee spawn center itself is always pure empty floor
+          if (dc === 0 && dr === 0) {
+            tiles[r * cols + c] = TILE_EMPTY;
+          }
+        }
+      }
+    }
   }
-  clearPocket(tiles, cols, rows, Math.floor(cols / 2), Math.floor(rows / 2), 0);
+  if (preset.id !== 'warp-nexus') {
+    clearPocket(tiles, cols, rows, Math.floor(cols / 2), Math.floor(rows / 2), 0);
+  }
 
-  // Guarantee connectivity across all spawns
   ensureConnectivity(tiles, cols, rows, spawnTiles);
 
   // Populate brickHp for every brick tile
@@ -510,7 +702,6 @@ export function generateArena(seed, mapId = 'open-yard', options = {}) {
   const centerX = width / 2;
   const centerY = height / 2;
 
-  // Apply deterministic spawn rotation (used by tournament runner to remove slot bias)
   const rot = ((spawnRotation % spawnTiles.length) + spawnTiles.length) % spawnTiles.length;
   const rotatedSpawns = [];
   for (let i = 0; i < spawnTiles.length; i++) {

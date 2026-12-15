@@ -1,23 +1,32 @@
 /**
- * Strategy 1: A-Star (Heuristic Graph Search)
- * - Runs fast A* over the 24x16 tile grid with cover-aware weights.
- * - Treats destructible brick tiles as traversable with breach-cost penalty:
- *   when A* discovers a brick shortcut that beats detouring, it aims and breaches the wall!
- * - Mind-Ray overlay: cyan planned path polyline + explored/frontier tile grid + target marker.
+ * Strategy 1: A-Star — PATHBREAKER (Heuristic Graph Search -> Geometric Ricochet Engineer)
+ * - Runs hazard- & brick-aware A* over the 24x16 tile grid (breaches brick shortcuts).
+ * - Signature Weapon (Prism Ricochet): fires 500 px/s bolts banking up to 3x off steel walls
+ *   (+6 dmg/bounce, 1.5x brick breach); actively solves 1- and 2-bounce corner bank shots!
+ * - Special Ability (Waypoint Blink): teleports up to 105px along planned A* path across
+ *   brick corners, hazards, or lethal crossfire.
+ * - Mind-Ray overlay: explored/frontier tiles + planned path + multi-bounce 'ricochet'
+ *   polyline with B1/B2 markers & BANK KILL! lock.
  */
 
 import { BRICK_MAX_HP, TILE_BRICK, TILE_STEEL } from '../core/constants.js';
 import { angleDiff, clamp } from '../core/action.js';
-import { getTile, tileToWorld, worldToTile } from '../core/maps.js';
+import { getTile, isSolidTile, tileToWorld, worldToTile } from '../core/maps.js';
 import {
+  analyzeHazardThreats,
   analyzeIncomingProjectiles,
   avoidImmediateWall,
   computeLeadAim,
+  evaluatePickupValue,
+  findModeObjective,
+  findRicochetBankShot,
+  getTileHazardCost,
   inspectShotLine,
   latestAcousticCue,
   steerTowardAngle,
   steerTowardPoint,
   stormMargin,
+  traceRicochetShot,
 } from './common.js';
 
 /** @type {Readonly<import('../core/constants.js').StrategyManifest>} */
@@ -25,9 +34,9 @@ export const MANIFEST = Object.freeze({
   id: 'a-star',
   name: 'A-Star',
   paradigm: 'Heuristic Search',
-  tagline: 'Cover-aware A* pathfinder that breaches destructible brick shortcuts.',
-  color: '#06b6d4',
-  version: '1.0.0',
+  tagline: 'Pathbreaker: hazard-aware A* pathfinder with Prism Ricochet bank shots and Waypoint Blink.',
+  color: '#00F5FF',
+  version: '2.0.0',
 });
 
 const DIRS = [
@@ -41,9 +50,6 @@ const DIRS = [
   [-1, -1, 1.414],
 ];
 
-/**
- * Lightweight binary min-heap for A* open set.
- */
 function createMinHeap() {
   /** @type {number[]} */
   const nodes = [];
@@ -101,15 +107,10 @@ function createMinHeap() {
 }
 
 /**
- * Run brick-aware A* from (startCol, startRow) to (goalCol, goalRow).
- * @param {import('../core/constants.js').TankObservation['arena']} arena
- * @param {number} startCol
- * @param {number} startRow
- * @param {number} goalCol
- * @param {number} goalRow
- * @param {boolean} allowBrickBreach
+ * Run brick- & hazard-aware A* from (startCol, startRow) to (goalCol, goalRow).
  */
-function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach) {
+function runAStar(obs, startCol, startRow, goalCol, goalRow, allowBrickBreach) {
+  const { arena } = obs;
   const { cols, rows, tiles, brickHp, tileSize, storm } = arena;
   const total = cols * rows;
   const startIdx = startRow * cols + startCol;
@@ -133,7 +134,8 @@ function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach)
   let bestIdx = startIdx;
   let bestH = h0;
   let expansions = 0;
-  const maxExpansions = 220;
+  const maxExpansions = 230;
+  const isRicochet = obs.self.weaponId === 'ricochet';
 
   while (heap.size > 0 && expansions < maxExpansions) {
     const curr = heap.pop();
@@ -172,10 +174,7 @@ function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach)
 
       // Prevent squeezing diagonally between two solid corner tiles
       if (dc !== 0 && dr !== 0) {
-        if (
-          tiles[cr * cols + nc] !== 0 ||
-          tiles[nr * cols + cc] !== 0
-        ) {
+        if (isSolidTile(tiles[cr * cols + nc]) || isSolidTile(tiles[nr * cols + cc])) {
           continue;
         }
       }
@@ -184,7 +183,9 @@ function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach)
       if (tile === TILE_BRICK) {
         if (!allowBrickBreach || (dc !== 0 && dr !== 0)) continue;
         const hpFrac = Math.max(0.25, (brickHp[nIdx] || BRICK_MAX_HP) / BRICK_MAX_HP);
-        stepCost += 2.6 * hpFrac;
+        stepCost += (isRicochet ? 2.1 : 2.6) * hpFrac;
+      } else {
+        stepCost += getTileHazardCost(obs, nc, nr);
       }
 
       // Penalize tiles outside the safe storm ring
@@ -206,7 +207,6 @@ function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach)
     }
   }
 
-  // Reconstruct tile path
   /** @type {{ col: number, row: number }[]} */
   const path = [];
   let trace = closed[goalIdx] ? goalIdx : bestIdx;
@@ -223,7 +223,7 @@ function runAStar(arena, startCol, startRow, goalCol, goalRow, allowBrickBreach)
 }
 
 /**
- * Create a stateful A-Star strategy instance.
+ * Create a stateful A-Star (Pathbreaker) strategy instance.
  * @returns {import('../core/constants.js').TankStrategy}
  */
 export function createAStarStrategy() {
@@ -257,13 +257,15 @@ export function createAStarStrategy() {
     decide(obs, _rng) {
       const { self, arena, visibleEnemies, pickups, tick } = obs;
       const selfTile = worldToTile(self.x, self.y, arena.tileSize);
+      const isRicochet = self.weaponId === 'ricochet';
+      const bulletSpeed = self.weaponSpec?.speed || 500;
 
-      // Track nearest visible enemy
+      // Track nearest/weakest visible enemy
       let primaryEnemy = null;
       let bestEnemyScore = Infinity;
       for (let i = 0; i < visibleEnemies.length; i++) {
         const e = visibleEnemies[i];
-        const score = e.distance + e.hp * 1.4;
+        const score = e.distance + e.hp * 1.25 - (e.carryingCore ? 160 : 0);
         if (score < bestEnemyScore) {
           bestEnemyScore = score;
           primaryEnemy = e;
@@ -280,7 +282,8 @@ export function createAStarStrategy() {
         }
       }
 
-      // Select tactical goal tile
+      // Select tactical goal tile (storm -> mode objective -> pickup -> flank -> hunt -> patrol)
+      const modeObj = findModeObjective(obs);
       let goalX = arena.storm.x;
       let goalY = arena.storm.y;
       let intent = 'A* Advancing to Center';
@@ -288,17 +291,15 @@ export function createAStarStrategy() {
       const margin = stormMargin(arena, self.x, self.y);
       const urgentStorm = margin < 55;
 
-      // Check valuable pickup
       let bestPickup = null;
-      let bestPickupDist = Infinity;
+      let bestPickupScore = 35;
       for (let i = 0; i < pickups.length; i++) {
         const pk = pickups[i];
         if (stormMargin(arena, pk.x, pk.y) < 35) continue;
         const d = Math.hypot(pk.x - self.x, pk.y - self.y);
-        const wantHeal = pk.kind === 'heal' && self.hp < 78;
-        const wantOver = pk.kind === 'overcharge' && d < 280;
-        if ((wantHeal || wantOver) && d < bestPickupDist) {
-          bestPickupDist = d;
+        const val = evaluatePickupValue(self, pk) - d * 0.22;
+        if (val > bestPickupScore) {
+          bestPickupScore = val;
           bestPickup = pk;
         }
       }
@@ -307,31 +308,37 @@ export function createAStarStrategy() {
         goalX = arena.storm.x;
         goalY = arena.storm.y;
         intent = 'A* Storm Egress';
+      } else if (modeObj && modeObj.urgency >= 0.78) {
+        goalX = modeObj.x;
+        goalY = modeObj.y;
+        intent = `A* ${modeObj.label}`;
       } else if (bestPickup) {
         goalX = bestPickup.x;
         goalY = bestPickup.y;
-        intent = bestPickup.kind === 'heal' ? 'A* Seeking Medkit' : 'A* Seeking Overcharge';
+        intent = `A* Seeking ${bestPickup.kind.toUpperCase()}`;
       } else if (primaryEnemy) {
-        // Seek a flanking vantage ~175px from the enemy
         const awayAngle = Math.atan2(self.y - primaryEnemy.y, self.x - primaryEnemy.x);
         const flankAngle = awayAngle + (tick % 120 < 60 ? 0.55 : -0.55);
         goalX = clamp(
-          primaryEnemy.x + Math.cos(flankAngle) * 170,
+          primaryEnemy.x + Math.cos(flankAngle) * 215,
           arena.tileSize * 1.5,
           arena.width - arena.tileSize * 1.5
         );
         goalY = clamp(
-          primaryEnemy.y + Math.sin(flankAngle) * 170,
+          primaryEnemy.y + Math.sin(flankAngle) * 215,
           arena.tileSize * 1.5,
           arena.height - arena.tileSize * 1.5
         );
         intent = 'A* Flanking Target';
+      } else if (modeObj) {
+        goalX = modeObj.x;
+        goalY = modeObj.y;
+        intent = `A* ${modeObj.label}`;
       } else if (lastKnownEnemy) {
         goalX = lastKnownEnemy.x;
         goalY = lastKnownEnemy.y;
         intent = 'A* Hunting Last Seen';
       } else {
-        // Patrol inner storm waypoints when nothing is known
         const r = Math.min(180, Math.max(40, arena.storm.radius * 0.45));
         const patrolWaypoints = [
           { x: arena.storm.x - r, y: arena.storm.y - r * 0.6 },
@@ -353,12 +360,11 @@ export function createAStarStrategy() {
       const goalCol = clamp(rawGoal.col, 1, arena.cols - 2);
       const goalRow = clamp(rawGoal.row, 1, arena.rows - 2);
 
-      // Replan every 6 ticks, on wall break, or when goal shifted
       const wallBroke = obs.recentEvents.some((e) => e.type === 'wall_broken' && e.tick >= tick - 2);
       const goalMoved =
         Math.abs(goalCol - cachedGoal.col) + Math.abs(goalRow - cachedGoal.row) >= 2;
       if (tick - lastPlanTick >= 6 || wallBroke || goalMoved || cachedPath.length === 0) {
-        const res = runAStar(arena, selfTile.col, selfTile.row, goalCol, goalRow, self.ammo > 0);
+        const res = runAStar(obs, selfTile.col, selfTile.row, goalCol, goalRow, self.ammo > 0);
         cachedPath = res.path;
         cachedGoal = { col: goalCol, row: goalRow };
         lastPlanTick = tick;
@@ -366,7 +372,6 @@ export function createAStarStrategy() {
         lastOpen = res.inOpen;
       }
 
-      // Advance along planned path
       while (cachedPath.length > 1) {
         const pt = tileToWorld(cachedPath[0].col, cachedPath[0].row, arena.tileSize);
         if (Math.hypot(pt.x - self.x, pt.y - self.y) < arena.tileSize * 0.55) {
@@ -376,7 +381,6 @@ export function createAStarStrategy() {
         }
       }
 
-      // Detect if the next planned step is a destructible brick to breach!
       /** @type {{ col: number, row: number } | null} */
       let breachBrick = null;
       for (let i = 0; i < Math.min(2, cachedPath.length); i++) {
@@ -387,8 +391,9 @@ export function createAStarStrategy() {
         }
       }
 
-      // Emergency bullet sidestep
-      const incoming = analyzeIncomingProjectiles(obs, 0.55, 32);
+      // Emergency bullet & telegraph dodge
+      const incoming = analyzeIncomingProjectiles(obs, 0.55, 34);
+      const haz = analyzeHazardThreats(obs);
       let moveThrottle = 0;
       let moveTurn = 0;
 
@@ -403,6 +408,12 @@ export function createAStarStrategy() {
         moveThrottle = s.throttle;
         moveTurn = s.turn;
         intent = 'A* Dodging Shell';
+      } else if (haz.urgency > 0.5) {
+        const escAngle = avoidImmediateWall(arena, self, Math.atan2(haz.escapeY, haz.escapeX), 32);
+        const s = steerTowardAngle(self.heading, escAngle, 1, true);
+        moveThrottle = s.throttle;
+        moveTurn = s.turn;
+        intent = 'A* Evading Hazard';
       } else if (cachedPath.length > 0) {
         const nextTile = cachedPath[Math.min(1, cachedPath.length - 1)];
         const wp = tileToWorld(nextTile.col, nextTile.row, arena.tileSize);
@@ -417,17 +428,111 @@ export function createAStarStrategy() {
         moveTurn = s.turn;
       }
 
-      // Aiming & firing logic: enemy target takes priority, otherwise breach brick shortcut
+      // Special Ability: Waypoint Blink (teleport up to 105px along A* path or out of crossfire!)
+      let useSpecial = false;
+      /** @type {{ x: number, y: number } | null} */
+      let targetPoint = null;
+
+      if (self.specialId === 'blink' && self.specialCooldown === 0) {
+        // 1. Blink out of lethal crossfire / mortar / meteor telegraph
+        if ((incoming.length > 0 && incoming[0].tca < 0.28) || haz.urgency > 0.72) {
+          const escAng =
+            incoming.length > 0
+              ? Math.atan2(incoming[0].perpY, incoming[0].perpX)
+              : Math.atan2(haz.escapeY, haz.escapeX);
+          useSpecial = true;
+          targetPoint = {
+            x: clamp(self.x + Math.cos(escAng) * 98, arena.tileSize, arena.width - arena.tileSize),
+            y: clamp(self.y + Math.sin(escAng) * 98, arena.tileSize, arena.height - arena.tileSize),
+          };
+          intent = 'A* Waypoint Blink Dodge!';
+        } else if (cachedPath.length >= 3) {
+          // 2. Blink forward onto the farthest walkable A* node within 105px (jumps corners/bricks!)
+          let blinkTarget = null;
+          for (let i = cachedPath.length - 1; i >= 2; i--) {
+            const node = cachedPath[i];
+            if (isSolidTile(getTile(arena.tiles, arena.cols, arena.rows, node.col, node.row))) continue;
+            const w = tileToWorld(node.col, node.row, arena.tileSize);
+            const d = Math.hypot(w.x - self.x, w.y - self.y);
+            if (d >= 68 && d <= 104) {
+              blinkTarget = w;
+              break;
+            }
+          }
+          if (
+            blinkTarget &&
+            (breachBrick ||
+              (modeObj && modeObj.urgency >= 0.8) ||
+              (primaryEnemy && primaryEnemy.distance > 165) ||
+              urgentStorm)
+          ) {
+            useSpecial = true;
+            targetPoint = blinkTarget;
+            intent = 'A* Waypoint Blink!';
+          }
+        }
+      }
+
+      // Aiming & Prism Ricochet Bank-Shot Solver
       let aimAngle = self.heading;
       let fire = false;
+      let bankShot = null;
 
       if (primaryEnemy) {
-        const lead = computeLeadAim(self, primaryEnemy);
-        aimAngle = lead.angle;
-        const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, primaryEnemy.distance);
-        if (aimErr < 0.16 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
-          fire = true;
+        const lead = computeLeadAim(self, primaryEnemy, bulletSpeed);
+        const directShot = inspectShotLine(arena, self, lead.angle, primaryEnemy.distance);
+
+        if (directShot.clear) {
+          aimAngle = lead.angle;
+          const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
+          if (aimErr < 0.16 && self.fireCooldown === 0 && self.ammo > 0) {
+            fire = true;
+          }
+        } else if (isRicochet) {
+          // Try geometric 1- or 2-bounce steel bank shot!
+          bankShot = findRicochetBankShot(arena, self, {
+            x: lead.interceptX,
+            y: lead.interceptY,
+            radius: primaryEnemy.radius || 14,
+          }, 2);
+          if (bankShot) {
+            aimAngle = bankShot.angle;
+            intent = `A* Bank Shot (${bankShot.bounces}B)`;
+            const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
+            if (aimErr < 0.14 && self.fireCooldown === 0 && self.ammo > 0) {
+              fire = true;
+            }
+          } else {
+            aimAngle = lead.angle;
+            if (directShot.blockedByBrick && self.fireCooldown === 0 && self.ammo > 0) {
+              const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
+              if (aimErr < 0.18) fire = true;
+            }
+          }
+        } else {
+          aimAngle = lead.angle;
+        }
+      } else if (lastKnownEnemy && isRicochet && tick - lastKnownEnemy.tick < 45 && self.ammo >= 2) {
+        // Attempt bank shot around corner toward recently heard/seen enemy!
+        bankShot = findRicochetBankShot(arena, self, { x: lastKnownEnemy.x, y: lastKnownEnemy.y, radius: 16 }, 2);
+        if (bankShot) {
+          aimAngle = bankShot.angle;
+          intent = `A* Corner Bank (${bankShot.bounces}B)`;
+          const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
+          if (aimErr < 0.12 && self.fireCooldown === 0) {
+            fire = true;
+          }
+        } else if (breachBrick) {
+          const bWorld = tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize);
+          aimAngle = Math.atan2(bWorld.y - self.y, bWorld.x - self.x);
+          intent = `A* Breaching Brick (${breachBrick.col},${breachBrick.row})`;
+          const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
+          const dist = Math.hypot(bWorld.x - self.x, bWorld.y - self.y);
+          if (aimErr < 0.22 && dist < arena.tileSize * 2.4 && self.fireCooldown === 0 && self.ammo > 0) {
+            fire = true;
+          }
+        } else {
+          aimAngle = Math.atan2(lastKnownEnemy.y - self.y, lastKnownEnemy.x - self.x);
         }
       } else if (breachBrick) {
         const bWorld = tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize);
@@ -474,19 +579,63 @@ export function createAStarStrategy() {
         }
 
         const goalWorld = tileToWorld(cachedGoal.col, cachedGoal.row, arena.tileSize);
+        const paths = [{ points: pathPoints, style: /** @type {'planned'} */ ('planned') }];
+        const markers = [
+          {
+            x: breachBrick ? tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize).x : goalWorld.x,
+            y: breachBrick ? tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize).y : goalWorld.y,
+            radius: 16,
+            label: breachBrick ? 'BREACH' : 'GOAL',
+            kind: /** @type {'target'} */ ('target'),
+          },
+        ];
+
+        // Weapon Mind-Ray: Live Prism Ricochet bounce polyline + B1/B2 & BANK KILL! markers
+        if (isRicochet) {
+          const ricTrace =
+            bankShot ||
+            traceRicochetShot(
+              arena,
+              self.x,
+              self.y,
+              self.turretAngle,
+              2,
+              460,
+              primaryEnemy
+            );
+          if (ricTrace.points.length >= 2) {
+            paths.push({
+              points: ricTrace.points,
+              style: /** @type {'ricochet'} */ ('ricochet'),
+            });
+          }
+          for (let i = 0; i < ricTrace.bouncePoints.length; i++) {
+            const bp = ricTrace.bouncePoints[i];
+            markers.push({
+              x: bp.x,
+              y: bp.y,
+              radius: 9,
+              label: `B${bp.bounceNum}`,
+              kind: 'intercept',
+            });
+          }
+          if (ricTrace.hitTarget && ricTrace.bounces >= 1) {
+            const lastPt = ricTrace.points[ricTrace.points.length - 1];
+            markers.push({
+              x: lastPt.x,
+              y: lastPt.y,
+              radius: 15,
+              label: 'BANK KILL!',
+              kind: 'intercept',
+            });
+          }
+        }
+
         debug = {
           intentLabel: intent,
-          paths: [{ points: pathPoints, style: 'planned' }],
+          paths,
           tiles: overlayTiles,
-          markers: [
-            {
-              x: breachBrick ? tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize).x : goalWorld.x,
-              y: breachBrick ? tileToWorld(breachBrick.col, breachBrick.row, arena.tileSize).y : goalWorld.y,
-              radius: 16,
-              label: breachBrick ? 'BREACH' : 'GOAL',
-              kind: 'target',
-            },
-          ],
+          markers,
         };
       }
 
@@ -495,6 +644,8 @@ export function createAStarStrategy() {
         turn: moveTurn,
         aimAngle,
         fire,
+        useSpecial,
+        targetPoint,
         debug,
       };
     },

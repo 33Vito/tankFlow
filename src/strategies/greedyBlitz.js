@@ -1,16 +1,22 @@
 /**
- * Strategy 5: GreedyBlitz (Myopic Hill-Climbing / Pure Reflexive Berserker)
- * - Zero multi-step pathfinding or lookahead.
- * - Immediately locks onto the single highest short-term reward (weakest/closest enemy or pickup)
- *   and charges full-throttle directly along the sightline, blasting bricks in its path.
- * - Mind-Ray overlay: sharp amber lock-on laser beam + aggressive target reticle.
+ * Strategy 5: GreedyBlitz — OVERCLOCK (Greedy Reflex -> Nitro Twin-Vulcan Berserker)
+ * - Zero multi-step pathfinding or lookahead; locks onto the single highest short-term reward
+ *   (wounded/close foes, high-value pickups, mode objectives) and charges full-throttle!
+ * - Signature Weapon (Twin Plasma Vulcan): blistering 6-shots/sec alternating plasma bolts
+ *   that melt targets at close range and shred brick obstacles.
+ * - Special Ability (Nitro Siege-Ram): 1.75x speed plasma plow that pulverizes bricks on
+ *   contact and slams enemy hulls for 28 ram damage + heavy knockback!
+ * - Mind-Ray overlay: blazing lock-on laser + live MELT X.Xs TTK tag + Ram-Corridor 'cones'.
  */
 
-import { TILE_BRICK, TILE_STEEL } from '../core/constants.js';
+import { TILE_BRICK, TILE_LAVA, TILE_STEEL } from '../core/constants.js';
 import { angleDiff, clamp, normalizeAngle } from '../core/action.js';
-import { castRay } from '../core/maps.js';
+import { castRay, getTile } from '../core/maps.js';
 import {
+  analyzeHazardThreats,
   computeLeadAim,
+  evaluatePickupValue,
+  findModeObjective,
   inspectShotLine,
   latestAcousticCue,
   steerTowardAngle,
@@ -22,13 +28,13 @@ export const MANIFEST = Object.freeze({
   id: 'greedy-blitz',
   name: 'GreedyBlitz',
   paradigm: 'Greedy Reflex',
-  tagline: 'Zero lookahead; locks onto the highest immediate reward and charges full throttle.',
-  color: '#f59e0b',
-  version: '1.0.0',
+  tagline: 'Overclock: myopic full-throttle berserker with Twin Plasma Vulcan and Nitro Siege-Ram.',
+  color: '#FF6A00',
+  version: '2.0.0',
 });
 
 /**
- * Create a GreedyBlitz strategy instance.
+ * Create a GreedyBlitz (Overclock) strategy instance.
  * @returns {import('../core/constants.js').TankStrategy}
  */
 export function createGreedyBlitzStrategy() {
@@ -51,8 +57,10 @@ export function createGreedyBlitzStrategy() {
 
     decide(obs, _rng) {
       const { self, arena, visibleEnemies, pickups, tick } = obs;
+      const isVulcan = self.weaponId === 'vulcan';
+      const bulletSpeed = self.weaponSpec?.speed || 470;
+      const modeObj = findModeObjective(obs);
 
-      // Track if stuck against a concave steel trap
       const moved = Math.hypot(self.x - lastX, self.y - lastY);
       lastX = self.x;
       lastY = self.y;
@@ -63,20 +71,24 @@ export function createGreedyBlitzStrategy() {
         stuckTicks = Math.max(0, stuckTicks - 2);
       }
 
-      // Myopic single-tick reward scorer across enemies & pickups
-      let bestTarget = /** @type {{ kind: 'enemy' | 'pickup' | 'ping' | 'center', x: number, y: number, score: number, label: string, enemy?: any } | null} */ (null);
+      // Myopic single-tick reward scorer across enemies, pickups & mode objectives
+      let bestTarget = /** @type {{ kind: 'enemy' | 'pickup' | 'objective' | 'ping' | 'center', x: number, y: number, score: number, label: string, enemy?: any } | null} */ (null);
 
       for (let i = 0; i < visibleEnemies.length; i++) {
         const e = visibleEnemies[i];
-        // Heavily favors low-HP kills and close brawls
-        const score = (115 - e.hp) * 1.45 + Math.max(0, 460 - e.distance) * 0.42;
+        const effHp = e.hp + (e.shield || 0);
+        const coreBonus = e.carryingCore ? 140 : 0;
+        const bossBonus = e.isBoss ? 75 : 0;
+        const score = Math.max(0, 140 - effHp) * 1.2 + Math.max(0, 460 - e.distance) * 0.45 + coreBonus + bossBonus;
         if (!bestTarget || score > bestTarget.score) {
+          const dps = isVulcan ? 66 : 50;
+          const ttk = Math.max(0.2, effHp / dps).toFixed(1);
           bestTarget = {
             kind: 'enemy',
             x: e.x,
             y: e.y,
             score,
-            label: `${e.id} (${Math.ceil(e.hp)} HP)`,
+            label: isVulcan ? `MELT ${ttk}s` : `${e.id} (${Math.ceil(e.hp)} HP)`,
             enemy: e,
           };
         }
@@ -85,15 +97,28 @@ export function createGreedyBlitzStrategy() {
       for (let i = 0; i < pickups.length; i++) {
         const pk = pickups[i];
         const d = Math.hypot(pk.x - self.x, pk.y - self.y);
-        const rawVal = pk.kind === 'heal' ? (100 - self.hp) * 2.1 : 95;
-        const score = rawVal - d * 0.22;
-        if (score > 25 && (!bestTarget || score > bestTarget.score)) {
+        const rawVal = evaluatePickupValue(self, pk) * 1.5;
+        const score = rawVal - d * 0.24;
+        if (score > 30 && (!bestTarget || score > bestTarget.score)) {
           bestTarget = {
             kind: 'pickup',
             x: pk.x,
             y: pk.y,
             score,
-            label: pk.kind === 'heal' ? 'MEDKIT' : 'OVERCHARGE',
+            label: pk.kind.toUpperCase(),
+          };
+        }
+      }
+
+      if (modeObj && modeObj.urgency >= 0.75) {
+        const objScore = modeObj.urgency * 210;
+        if (!bestTarget || objScore > bestTarget.score || self.carryingCore) {
+          bestTarget = {
+            kind: 'objective',
+            x: modeObj.x,
+            y: modeObj.y,
+            score: objScore,
+            label: modeObj.label,
           };
         }
       }
@@ -112,7 +137,6 @@ export function createGreedyBlitzStrategy() {
             label: 'SOUND PING',
           };
         } else {
-          // Charge aggressively toward center / oscillating raid point
           const angle = tick * 0.045;
           const r = Math.min(130, Math.max(20, arena.storm.radius * 0.35));
           bestTarget = {
@@ -126,16 +150,18 @@ export function createGreedyBlitzStrategy() {
       }
 
       const margin = stormMargin(arena, self.x, self.y);
+      const haz = analyzeHazardThreats(obs);
       let chargeX = bestTarget.x;
       let chargeY = bestTarget.y;
       let intentLabel =
-        bestTarget.kind === 'enemy'
-          ? `BLITZ LOCK: ${bestTarget.label}`
-          : bestTarget.kind === 'pickup'
-            ? `RUSHING ${bestTarget.label}`
-            : `CHARGING ${bestTarget.label}`;
+        self.ramTicks > 0
+          ? 'NITRO SIEGE-RAM!'
+          : bestTarget.kind === 'enemy'
+            ? `BLITZ ${bestTarget.label}`
+            : bestTarget.kind === 'pickup'
+              ? `RUSHING ${bestTarget.label}`
+              : `CHARGING ${bestTarget.label}`;
 
-      // Only pull back from storm when actually near the burn edge
       if (margin < 32) {
         chargeX = arena.storm.x;
         chargeY = arena.storm.y;
@@ -143,6 +169,22 @@ export function createGreedyBlitzStrategy() {
       }
 
       let desiredAngle = Math.atan2(chargeY - self.y, chargeX - self.x);
+
+      // Crude reflex nudge out of lethal lava/meteor when not ramming through
+      if (self.ramTicks <= 0 && haz.urgency > 0.72) {
+        const curTile = getTile(
+          arena.tiles,
+          arena.cols,
+          arena.rows,
+          Math.floor(self.x / arena.tileSize),
+          Math.floor(self.y / arena.tileSize)
+        );
+        if (curTile === TILE_LAVA || haz.urgency > 0.95) {
+          desiredAngle = Math.atan2(haz.escapeY, haz.escapeX);
+          intentLabel = 'HAZARD DODGE!';
+        }
+      }
+
       const frontRay = castRay(
         arena.tiles,
         arena.cols,
@@ -151,28 +193,51 @@ export function createGreedyBlitzStrategy() {
         self.x,
         self.y,
         desiredAngle,
-        36
+        40
       );
+
+      // Special Ability: Nitro Siege-Ram (1.75x plow smashing bricks & slamming foes!)
+      let useSpecial = false;
+      const distToCharge = Math.hypot(chargeX - self.x, chargeY - self.y);
+      const alignedForward = Math.abs(angleDiff(self.heading, desiredAngle)) < 0.5;
+      const steelImmediatelyAhead = frontRay.hit && frontRay.tile === TILE_STEEL && frontRay.dist < 52;
+
+      if (
+        self.specialId === 'nitro-ram' &&
+        self.specialCooldown === 0 &&
+        !steelImmediatelyAhead &&
+        alignedForward
+      ) {
+        const ramEnemy = bestTarget.kind === 'enemy' && distToCharge < 245 && distToCharge > 36;
+        const ramBrick = frontRay.hit && frontRay.tile === TILE_BRICK;
+        const ramSprint = margin < 32 || Boolean(self.carryingCore);
+        if (ramEnemy || ramBrick || ramSprint) {
+          useSpecial = true;
+          intentLabel = ramBrick ? 'RAM BRICK SMASH!' : 'NITRO SIEGE-RAM!';
+        }
+      }
 
       let blastingBrick = false;
       let throttle;
       let turn;
 
-      if (stuckTicks >= 10) {
-        // Crude bumper-reflex unstick (iconic greedy corner bounce)
+      if (stuckTicks >= 10 && self.ramTicks <= 0) {
         desiredAngle = normalizeAngle(self.heading + unstickSign * 1.45);
         throttle = stuckTicks % 16 < 6 ? -0.85 : 0.9;
         turn = unstickSign;
         intentLabel = 'TRAP BUMP — PIVOTING';
+      } else if (self.ramTicks > 0) {
+        // Full-throttle bulldoze during Nitro Siege-Ram!
+        const s = steerTowardAngle(self.heading, desiredAngle, 1.0, false);
+        throttle = 1.0;
+        turn = s.turn;
       } else if (frontRay.hit && frontRay.tile === TILE_BRICK && self.ammo > 0) {
-        // Greedy doesn't detour around brick — it blasts right through!
         blastingBrick = true;
         const s = steerTowardAngle(self.heading, desiredAngle, 0.45, false);
         throttle = s.throttle;
         turn = s.turn;
         intentLabel = 'BLASTING OBSTACLE';
       } else if (frontRay.hit && frontRay.tile === TILE_STEEL) {
-        // Simple greedy whisker deflect around steel
         const leftRay = castRay(arena.tiles, arena.cols, arena.rows, arena.tileSize, self.x, self.y, desiredAngle + 0.9, 55);
         const rightRay = castRay(arena.tiles, arena.cols, arena.rows, arena.tileSize, self.x, self.y, desiredAngle - 0.9, 55);
         const nudge = leftRay.dist >= rightRay.dist ? 1.05 : -1.05;
@@ -180,40 +245,37 @@ export function createGreedyBlitzStrategy() {
         throttle = s.throttle;
         turn = s.turn;
       } else {
-        // Full-throttle greedy rush with aggressive combat zig-zag when closing in on a foe
-        const distToGoal = Math.hypot(chargeX - self.x, chargeY - self.y);
         let chargeAngle = desiredAngle;
-        if (bestTarget.kind === 'enemy' && distToGoal < 260) {
-          chargeAngle = normalizeAngle(desiredAngle + Math.sin(tick * 0.22) * 0.36);
+        if (bestTarget.kind === 'enemy' && distToCharge < 260) {
+          chargeAngle = normalizeAngle(desiredAngle + Math.sin(tick * 0.22) * 0.34);
         }
-        const speed = bestTarget.kind === 'enemy' && distToGoal < 85 ? 0.65 : 1.0;
+        const speed = bestTarget.kind === 'enemy' && distToCharge < 72 ? 0.65 : 1.0;
         const s = steerTowardAngle(self.heading, chargeAngle, speed, false);
         throttle = s.throttle;
         turn = s.turn;
       }
 
-      // Aggressive firing: shoot locked enemy, or any visible enemy, or obstructing brick
+      // Twin Plasma Vulcan rapid-fire lock-on
       let aimAngle = desiredAngle;
       let fire = false;
+      const fireEnemy =
+        bestTarget.kind === 'enemy' && bestTarget.enemy
+          ? bestTarget.enemy
+          : visibleEnemies.length > 0
+            ? visibleEnemies.reduce((a, b) => (b.distance < a.distance ? b : a))
+            : null;
 
-      if (bestTarget.kind === 'enemy' && bestTarget.enemy) {
-        const lead = computeLeadAim(self, bestTarget.enemy);
+      if (fireEnemy) {
+        const lead = computeLeadAim(self, fireEnemy, bulletSpeed);
         aimAngle = lead.angle;
         const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, bestTarget.enemy.distance);
-        if (err < 0.18 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
-          fire = true;
-        }
-      } else if (visibleEnemies.length > 0) {
-        let nearest = visibleEnemies[0];
-        for (let i = 1; i < visibleEnemies.length; i++) {
-          if (visibleEnemies[i].distance < nearest.distance) nearest = visibleEnemies[i];
-        }
-        const lead = computeLeadAim(self, nearest);
-        aimAngle = lead.angle;
-        const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, nearest.distance);
-        if (err < 0.18 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
+        const shot = inspectShotLine(arena, self, self.turretAngle, fireEnemy.distance);
+        if (
+          err < (isVulcan ? 0.22 : 0.18) &&
+          (shot.clear || (shot.blockedByBrick && isVulcan)) &&
+          self.fireCooldown === 0 &&
+          self.ammo > 0
+        ) {
           fire = true;
         }
       } else if (blastingBrick) {
@@ -229,6 +291,20 @@ export function createGreedyBlitzStrategy() {
       if (obs.collectDebug) {
         const dx = clamp(chargeX - self.x, -400, 400);
         const dy = clamp(chargeY - self.y, -400, 400);
+        const cones =
+          self.specialId === 'nitro-ram' && (self.specialCooldown === 0 || self.ramTicks > 0)
+            ? [
+                {
+                  x: self.x,
+                  y: self.y,
+                  angle: self.heading,
+                  spread: 0.32,
+                  radius: self.ramTicks > 0 ? 190 : 150,
+                  label: self.ramTicks > 0 ? 'NITRO PLOW!' : 'RAM LANE',
+                },
+              ]
+            : undefined;
+
         debug = {
           intentLabel,
           paths: [
@@ -240,9 +316,8 @@ export function createGreedyBlitzStrategy() {
               style: 'planned',
             },
           ],
-          vectors: [
-            { x: self.x, y: self.y, dx, dy, kind: 'aim' },
-          ],
+          cones,
+          vectors: [{ x: self.x, y: self.y, dx, dy, kind: 'aim' }],
           markers: [
             {
               x: chargeX,
@@ -260,6 +335,7 @@ export function createGreedyBlitzStrategy() {
         turn,
         aimAngle,
         fire,
+        useSpecial,
         debug,
       };
     },

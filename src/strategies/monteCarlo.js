@@ -1,10 +1,13 @@
 /**
- * Strategy 3: MonteCarlo (Stochastic Kinematic Rollout Simulation)
- * - Uses its isolated per-tank deterministic PRNG to sample N candidate action sequences
- *   and forward-simulates K coarse kinematic steps ahead against extrapolated bullets,
- *   walls, pickups, enemies, and the shrinking storm.
- * - Mind-Ray overlay: fanning translucent ghost trajectories scored [0..1] (red -> green)
- *   plus the chosen optimal branch.
+ * Strategy 3: MonteCarlo — GAMBIT (Stochastic Rollouts -> Chaos-Dice Flak Cruiser)
+ * - Uses its isolated per-tank deterministic PRNG to sample 14 candidate kinematic futures,
+ *   evaluating walls, hazards, mines, telegraphs, bullets, pickups, and mode objectives.
+ * - Signature Weapon (Stochastic Flak): 5-pellet shotgun cone (15% 7-pellet Gold Jackpot),
+ *   preferring punchy close-mid brawl spacing.
+ * - Special Ability (Quantum Decoys): spawns 2 holographic ghosts along its #2 and #3
+ *   highest-EV rollout paths to bait enemy aim and homing seekers!
+ * - Mind-Ray overlay: red-to-green rollout fan + decoy branch markers + scatter 'cones'
+ *   tagged with E[DMG].
  */
 
 import {
@@ -13,27 +16,33 @@ import {
   TANK_RADIUS,
   TANK_REVERSE_FACTOR,
   TANK_TURN_RATE,
-  TILE_EMPTY,
+  TILE_EMP_FLOOR,
+  TILE_LAVA,
 } from '../core/constants.js';
 import { angleDiff, clamp, normalizeAngle } from '../core/action.js';
-import { getTile, hasLineOfSight } from '../core/maps.js';
-import { computeLeadAim, inspectShotLine, latestAcousticCue } from './common.js';
+import { getTile, hasLineOfSight, isSolidTile } from '../core/maps.js';
+import {
+  computeLeadAim,
+  evaluatePickupValue,
+  findModeObjective,
+  inspectShotLine,
+  latestAcousticCue,
+} from './common.js';
 
 /** @type {Readonly<import('../core/constants.js').StrategyManifest>} */
 export const MANIFEST = Object.freeze({
   id: 'monte-carlo',
   name: 'MonteCarlo',
   paradigm: 'Stochastic Rollout',
-  tagline: 'Samples seeded kinematic futures and picks the highest expected-value branch.',
-  color: '#8b5cf6',
-  version: '1.0.0',
+  tagline: 'Gambit: samples seeded futures, blasts Stochastic Flak cones, and deploys Quantum Decoys.',
+  color: '#BF00FF',
+  version: '2.0.0',
 });
 
 const ROLLOUT_COUNT = 14;
 const ROLLOUT_STEPS = 9;
 const STEP_DT = DT * 3; // 0.1s per step => 0.9s rollout horizon
 
-// Anchor maneuvers combined with seeded stochastic rollouts
 const ANCHOR_CONTROLS = [
   { throttle: 1.0, turn: 0.0 },
   { throttle: 1.0, turn: -0.75 },
@@ -44,7 +53,7 @@ const ANCHOR_CONTROLS = [
 ];
 
 /**
- * Create a MonteCarlo rollout strategy instance.
+ * Create a MonteCarlo (Gambit) rollout strategy instance.
  * @returns {import('../core/constants.js').TankStrategy}
  */
 export function createMonteCarloStrategy() {
@@ -58,15 +67,23 @@ export function createMonteCarloStrategy() {
     },
 
     decide(obs, rng) {
-      const { self, arena, visibleEnemies, visibleProjectiles, pickups, tick } = obs;
+      const { self, arena, visibleEnemies, visibleProjectiles, pickups, mines, tick } = obs;
+      const isFlak = self.weaponId === 'spread';
+      const maxSpeed = self.maxSpeed || TANK_MAX_SPEED;
+      const turnRate = self.turnRate || TANK_TURN_RATE;
+      const radius = self.radius || TANK_RADIUS;
+      const bulletSpeed = self.weaponSpec?.speed || 440;
+      const modeObj = findModeObjective(obs);
 
       // Track primary enemy or last known cue
       let primaryEnemy = null;
       let bestDist = Infinity;
       for (let i = 0; i < visibleEnemies.length; i++) {
-        if (visibleEnemies[i].distance < bestDist) {
-          bestDist = visibleEnemies[i].distance;
-          primaryEnemy = visibleEnemies[i];
+        const e = visibleEnemies[i];
+        const score = e.distance - (e.carryingCore ? 120 : 0);
+        if (score < bestDist) {
+          bestDist = score;
+          primaryEnemy = e;
         }
       }
       if (primaryEnemy) {
@@ -77,15 +94,16 @@ export function createMonteCarloStrategy() {
         else if (lastCue && tick - lastCue.tick > 140) lastCue = null;
       }
 
-      // Filter enemy bullets once for fast rollout checks
       const enemyBullets = [];
       for (let i = 0; i < visibleProjectiles.length; i++) {
         if (visibleProjectiles[i].ownerId !== self.id) {
           enemyBullets.push(visibleProjectiles[i]);
         }
       }
+      const telegraphs = arena.telegraphs || [];
+      const empDangerous = arena.hazards && arena.hazards.empPhase !== 'dormant';
 
-      // Sample ROLLOUT_COUNT candidate branches (ALWAYS consume exact same RNG calls regardless of collectDebug!)
+      // Sample ROLLOUT_COUNT candidate branches (ALWAYS exact same RNG calls regardless of collectDebug!)
       const branches = [];
       for (let b = 0; b < ROLLOUT_COUNT; b++) {
         let throttle;
@@ -111,19 +129,20 @@ export function createMonteCarloStrategy() {
 
         for (let k = 1; k <= ROLLOUT_STEPS; k++) {
           const activeTurn = k <= 4 ? turn : midTurn;
-          heading = normalizeAngle(heading + activeTurn * TANK_TURN_RATE * STEP_DT);
-          const spd = throttle >= 0 ? throttle * TANK_MAX_SPEED : throttle * TANK_MAX_SPEED * TANK_REVERSE_FACTOR;
+          heading = normalizeAngle(heading + activeTurn * turnRate * STEP_DT);
+          const spd = throttle >= 0 ? throttle * maxSpeed : throttle * maxSpeed * TANK_REVERSE_FACTOR;
           const nx = x + Math.cos(heading) * spd * STEP_DT;
           const ny = y + Math.sin(heading) * spd * STEP_DT;
 
           const col = Math.floor(nx / arena.tileSize);
           const row = Math.floor(ny / arena.tileSize);
+          const tile = getTile(arena.tiles, arena.cols, arena.rows, col, row);
           const hitWall =
-            getTile(arena.tiles, arena.cols, arena.rows, col, row) !== TILE_EMPTY ||
-            nx < arena.tileSize + TANK_RADIUS ||
-            nx > arena.width - arena.tileSize - TANK_RADIUS ||
-            ny < arena.tileSize + TANK_RADIUS ||
-            ny > arena.height - arena.tileSize - TANK_RADIUS;
+            isSolidTile(tile) ||
+            nx < arena.tileSize + radius ||
+            nx > arena.width - arena.tileSize - radius ||
+            ny < arena.tileSize + radius ||
+            ny > arena.height - arena.tileSize - radius;
 
           if (hitWall) {
             wallHits++;
@@ -131,11 +150,12 @@ export function createMonteCarloStrategy() {
           } else {
             x = nx;
             y = ny;
+            if (tile === TILE_LAVA) ev -= 26;
+            else if (tile === TILE_EMP_FLOOR && empDangerous) ev -= 16;
           }
 
           if (points) points.push({ x, y });
 
-          // Extrapolate incoming bullets to time t = k * STEP_DT
           const t = k * STEP_DT;
           for (let j = 0; j < enemyBullets.length; j++) {
             const p = enemyBullets[j];
@@ -143,7 +163,7 @@ export function createMonteCarloStrategy() {
             const bx = p.x + p.vx * t;
             const by = p.y + p.vy * t;
             const dSq = (x - bx) * (x - bx) + (y - by) * (y - by);
-            if (dSq < 26 * 26) {
+            if (dSq < (radius + 12) * (radius + 12)) {
               ev -= 140;
               bulletHit = true;
             } else if (dSq < 46 * 46) {
@@ -151,7 +171,25 @@ export function createMonteCarloStrategy() {
             }
           }
 
-          // Storm safety evaluation (with projected shrink)
+          // Penalize blast telegraphs (mortars / meteors) & enemy mines
+          for (let j = 0; j < telegraphs.length; j++) {
+            const tg = telegraphs[j];
+            if (tg.kind !== 'mortar' && tg.kind !== 'meteor') continue;
+            if (tg.ownerId && tg.ownerId === self.id) continue;
+            if (Math.hypot(x - tg.x, y - tg.y) < tg.radius + radius) {
+              ev -= 42;
+            }
+          }
+          if (Array.isArray(mines)) {
+            for (let j = 0; j < mines.length; j++) {
+              const mn = mines[j];
+              if (mn.isFriendly) continue;
+              if (Math.hypot(x - mn.x, y - mn.y) < mn.triggerRadius + radius + 12) {
+                ev -= 55;
+              }
+            }
+          }
+
           const projStormRadius = Math.max(24, arena.storm.radius - arena.storm.shrinkRate * t);
           const dStorm = Math.hypot(x - arena.storm.x, y - arena.storm.y);
           if (dStorm > projStormRadius - 18) {
@@ -159,42 +197,44 @@ export function createMonteCarloStrategy() {
           }
         }
 
-        // Terminal positional evaluation at rollout endpoint
+        // Terminal positional evaluation
         const endStormDist = Math.hypot(x - arena.storm.x, y - arena.storm.y);
-        ev -= endStormDist * 0.04;
+        ev -= endStormDist * 0.03;
+
+        if (modeObj) {
+          const dObj = Math.hypot(x - modeObj.x, y - modeObj.y);
+          ev -= dObj * (0.24 * modeObj.urgency);
+        }
 
         if (primaryEnemy) {
-          const ex = primaryEnemy.x + primaryEnemy.vx * 0.4;
-          const ey = primaryEnemy.y + primaryEnemy.vy * 0.4;
+          const ex = primaryEnemy.x + primaryEnemy.vx * 0.35;
+          const ey = primaryEnemy.y + primaryEnemy.vy * 0.35;
           const dEnemy = Math.hypot(x - ex, y - ey);
-          // Sweet spot engagement range ~170-230px
-          ev -= Math.abs(dEnemy - 190) * 0.14;
-          // Reward firing line when ready to shoot, or cover when reloading
+          // Flak cruiser wants closer point-blank/mid range (~125px) so all 5-7 pellets land!
+          const sweetSpot = isFlak ? 128 : 190;
+          ev -= Math.abs(dEnemy - sweetSpot) * (isFlak ? 0.2 : 0.14);
+
           const hasLos = hasLineOfSight(arena.tiles, arena.cols, arena.rows, arena.tileSize, x, y, ex, ey);
           if (self.fireCooldown <= 4 && self.ammo > 0) {
-            ev += hasLos ? 24 : -10;
+            ev += hasLos ? 26 : -10;
           } else {
             ev += hasLos ? -6 : 14;
           }
-          // Reward lateral movement (harder to hit)
-          const travel = Math.hypot(x - self.x, y - self.y);
-          ev += travel * 0.08;
+          ev += Math.hypot(x - self.x, y - self.y) * 0.08;
         } else if (lastCue) {
           const dCue = Math.hypot(x - lastCue.x, y - lastCue.y);
           ev -= dCue * 0.16;
           ev += Math.hypot(x - self.x, y - self.y) * 0.1;
         } else {
-          // Move briskly toward storm interior
           ev += Math.hypot(x - self.x, y - self.y) * 0.12;
         }
 
-        // Reward collecting pickups
         for (let i = 0; i < pickups.length; i++) {
           const pk = pickups[i];
           const dPk = Math.hypot(x - pk.x, y - pk.y);
-          const value = pk.kind === 'heal' ? (100 - self.hp) * 0.9 + 12 : 28;
-          if (dPk < 28) ev += value * 1.4;
-          else if (dPk < 220) ev += (value * (1 - dPk / 220)) * 0.6;
+          const value = evaluatePickupValue(self, pk) * 0.65;
+          if (dPk < 30) ev += value * 1.4;
+          else if (dPk < 220) ev += value * (1 - dPk / 220) * 0.6;
         }
 
         if (wallHits === 0) ev += 8;
@@ -202,26 +242,53 @@ export function createMonteCarloStrategy() {
         branches.push({ throttle, turn, ev, bulletHit, endX: x, endY: y, points });
       }
 
-      // Pick highest-EV branch
-      let best = branches[0];
-      let minEv = best.ev;
-      let maxEv = best.ev;
-      for (let i = 1; i < branches.length; i++) {
-        const b = branches[i];
-        if (b.ev > best.ev) best = b;
-        if (b.ev < minEv) minEv = b.ev;
-        if (b.ev > maxEv) maxEv = b.ev;
+      // Rank branches by EV to identify #1 (chosen), #2 & #3 (Quantum Decoy trajectories!)
+      const ranked = [...branches].sort((a, b) => b.ev - a.ev);
+      const best = ranked[0];
+      const decoyBranch1 = ranked[1] || best;
+      const decoyBranch2 = ranked[2] || decoyBranch1;
+      const maxEv = ranked[0].ev;
+      const minEv = ranked[ranked.length - 1].ev;
+
+      // Special Ability: Quantum Decoys (deploy 2 ghosts along #2/#3 rollout branches under combat!)
+      let useSpecial = false;
+      /** @type {{ x: number, y: number } | null} */
+      let targetPoint = null;
+      if (
+        self.specialId === 'decoy' &&
+        self.specialCooldown === 0 &&
+        (enemyBullets.length > 0 ||
+          (primaryEnemy && primaryEnemy.distance < 280) ||
+          Boolean(self.carryingCore))
+      ) {
+        useSpecial = true;
+        targetPoint = { x: decoyBranch1.endX, y: decoyBranch1.endY };
       }
 
-      // Aim & fire
+      // Aim & Stochastic Flak firing
       let aimAngle = self.heading;
       let fire = false;
+      let expectedDmg = 0;
+
       if (primaryEnemy) {
-        const lead = computeLeadAim(self, primaryEnemy);
+        const lead = computeLeadAim(self, primaryEnemy, bulletSpeed);
         aimAngle = lead.angle;
         const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
         const shot = inspectShotLine(arena, self, self.turretAngle, primaryEnemy.distance);
-        if (err < 0.17 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
+        if (isFlak) {
+          // Estimate expected hit damage from flak cone spread vs distance
+          const hitFrac = clamp(1 - primaryEnemy.distance / 280, 0.2, 1);
+          expectedDmg = Math.round(45 * hitFrac * 1.06); // accounts for 15% Gold Jackpot EV
+          if (
+            primaryEnemy.distance <= 265 &&
+            err < 0.24 &&
+            (shot.clear || (shot.blockedByBrick && primaryEnemy.distance < 130)) &&
+            self.fireCooldown === 0 &&
+            self.ammo > 0
+          ) {
+            fire = true;
+          }
+        } else if (err < 0.17 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
           fire = true;
         }
       } else if (lastCue) {
@@ -232,25 +299,43 @@ export function createMonteCarloStrategy() {
       let debug;
       if (obs.collectDebug) {
         const span = Math.max(1e-3, maxEv - minEv);
-        /** @type {{ points: { x: number, y: number }[], style: 'ghost' | 'planned', score: number }[]} */
         const paths = [];
         for (let i = 0; i < branches.length; i++) {
           const b = branches[i];
           if (!b.points) continue;
           const normScore = Number(clamp((b.ev - minEv) / span, 0, 1).toFixed(2));
+          const isDecoyBranch =
+            self.specialId === 'decoy' &&
+            self.specialCooldown === 0 &&
+            (b === decoyBranch1 || b === decoyBranch2);
           paths.push({
             points: b.points,
-            style: b === best ? 'planned' : 'ghost',
+            style: b === best ? 'planned' : isDecoyBranch ? 'orbit' : 'ghost',
             score: normScore,
           });
         }
         const evTag = best.ev >= 0 ? `+${Math.round(best.ev)}` : `${Math.round(best.ev)}`;
+        const cones = isFlak
+          ? [
+              {
+                x: self.x,
+                y: self.y,
+                angle: self.turretAngle,
+                spread: (38 * Math.PI) / 180,
+                radius: 235,
+                label: primaryEnemy ? `E[DMG]: ${expectedDmg}` : 'FLAK CONE',
+              },
+            ]
+          : undefined;
+
         debug = {
-          intentLabel:
-            enemyBullets.length > 0 && !best.bulletHit
+          intentLabel: useSpecial
+            ? 'QUANTUM DECOYS!'
+            : enemyBullets.length > 0 && !best.bulletHit
               ? `MC Evasive EV ${evTag}`
               : `MC Rollout EV ${evTag}`,
           paths,
+          cones,
           markers: [
             {
               x: best.endX,
@@ -268,6 +353,8 @@ export function createMonteCarloStrategy() {
         turn: best.turn,
         aimAngle,
         fire,
+        useSpecial,
+        targetPoint,
         debug,
       };
     },

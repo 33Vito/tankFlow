@@ -13,12 +13,16 @@ describe('Action clamping and fault isolation for throwing/malicious strategies'
       turretTurn: 3.5,
       aimAngle: Math.PI * 5,
       fire: true,
+      useSpecial: true,
+      targetPoint: { x: 99999, y: -50 },
     });
     assert.equal(clamped.throttle, 1);
     assert.equal(clamped.turn, -1);
     assert.equal(clamped.turretTurn, 1);
     assert.ok(clamped.aimAngle !== null && clamped.aimAngle > -Math.PI && clamped.aimAngle <= Math.PI);
     assert.equal(clamped.fire, true);
+    assert.equal(clamped.useSpecial, true);
+    assert.deepEqual(clamped.targetPoint, { x: 960, y: 0 });
     assert.equal(clamped.debug, undefined);
 
     const garbage = sanitizeAction({
@@ -27,6 +31,8 @@ describe('Action clamping and fault isolation for throwing/malicious strategies'
       turretTurn: 'left',
       aimAngle: -Infinity,
       fire: 'yes',
+      useSpecial: 'always',
+      targetPoint: { x: NaN, y: Infinity },
       debug: { intentLabel: 'sneaky' },
     });
     assert.equal(garbage.throttle, 0);
@@ -34,6 +40,8 @@ describe('Action clamping and fault isolation for throwing/malicious strategies'
     assert.equal(garbage.turretTurn, 0);
     assert.equal(garbage.aimAngle, null);
     assert.equal(garbage.fire, false);
+    assert.equal(garbage.useSpecial, false);
+    assert.equal(garbage.targetPoint, null);
     assert.equal(garbage.debug, undefined);
 
     for (const bad of [null, undefined, 42, 'shoot', true, [1, 2]]) {
@@ -44,6 +52,8 @@ describe('Action clamping and fault isolation for throwing/malicious strategies'
         turretTurn: 0,
         aimAngle: null,
         fire: false,
+        useSpecial: false,
+        targetPoint: null,
         debug: undefined,
       });
     }

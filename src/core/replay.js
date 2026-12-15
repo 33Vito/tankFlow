@@ -1,9 +1,11 @@
 /**
  * Compact MatchConfig <-> URL hash / query string codec.
- * Zero DOM dependencies — uses standard URL / URLSearchParams so it runs identically in Node and browsers.
+ * Supports Round 1 parameters plus Round 2 Overdrive params (mode, mut, boss, parity)
+ * with 100% backward compatibility.
+ * Zero DOM dependencies — runs identically in Node and browsers.
  */
 
-import { DEFAULT_MAX_TICKS, DEFAULT_STORM_START_TICK, SIM_VERSION } from './constants.js';
+import { DEFAULT_MAX_TICKS, SIM_VERSION } from './constants.js';
 
 /**
  * Extract raw parameter string from a bare query, ?query, #hash, #?query, or full URL.
@@ -15,7 +17,6 @@ function extractParamString(input) {
   let raw = input.trim();
   if (!raw) return '';
 
-  // Handle full URLs (http://..., https://..., file://...)
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
     try {
       const parsed = new URL(raw);
@@ -31,7 +32,6 @@ function extractParamString(input) {
     }
   }
 
-  // Strip leading '#' and/or '?' prefixes (e.g. '#?seed=...' or '#seed=...' or '?seed=...')
   while (raw.startsWith('#') || raw.startsWith('?')) {
     raw = raw.slice(1);
   }
@@ -43,6 +43,10 @@ function extractParamString(input) {
  * @param {{
  *   seed?: string | number,
  *   mapId?: string,
+ *   gameMode?: string,
+ *   mutators?: readonly string[],
+ *   bossStrategy?: string | null,
+ *   parityMode?: boolean,
  *   entrants?: readonly (string | { id?: string, strategy?: any, manifest?: { id: string } })[],
  *   fogRadius?: number,
  *   maxTicks?: number,
@@ -58,6 +62,22 @@ export function encodeMatchConfig(config) {
   params.set('seed', String(config.seed ?? 'mindfield-1'));
   params.set('map', String(config.mapId ?? 'open-yard'));
 
+  if (config.gameMode && config.gameMode !== 'ffa') {
+    params.set('mode', String(config.gameMode));
+  }
+
+  if (Array.isArray(config.mutators) && config.mutators.length > 0) {
+    params.set('mut', config.mutators.join(','));
+  }
+
+  if (config.bossStrategy) {
+    params.set('boss', String(config.bossStrategy));
+  }
+
+  if (config.parityMode === true) {
+    params.set('parity', '1');
+  }
+
   if (config.fogRadius !== undefined) {
     params.set('fog', Number.isFinite(config.fogRadius) ? String(config.fogRadius) : '0');
   }
@@ -67,7 +87,7 @@ export function encodeMatchConfig(config) {
   if (config.maxTicks !== undefined && config.maxTicks !== DEFAULT_MAX_TICKS) {
     params.set('maxTicks', String(config.maxTicks));
   }
-  if (config.stormStartTick !== undefined && config.stormStartTick !== DEFAULT_STORM_START_TICK) {
+  if (config.stormStartTick !== undefined && Number.isFinite(config.stormStartTick)) {
     params.set('stormStart', String(config.stormStartTick));
   }
   if (config.enablePickups === false) {
@@ -128,7 +148,15 @@ export function hasReplayParams(input) {
   const raw = extractParamString(input);
   if (!raw) return false;
   const params = new URLSearchParams(raw);
-  return params.has('seed') || params.has('map') || params.has('bots');
+  return (
+    params.has('seed') ||
+    params.has('map') ||
+    params.has('bots') ||
+    params.has('mode') ||
+    params.has('mut') ||
+    params.has('boss') ||
+    params.has('parity')
+  );
 }
 
 /**
@@ -145,6 +173,32 @@ export function decodeMatchConfig(queryOrHash) {
     seed: params.get('seed') || 'mindfield-1',
     mapId: params.get('map') || 'open-yard',
   };
+
+  const modeParam = params.get('mode');
+  if (modeParam && modeParam.trim()) {
+    config.gameMode = modeParam.trim().toLowerCase();
+  }
+
+  const mutParam = params.get('mut');
+  if (mutParam && mutParam.trim()) {
+    const list = mutParam
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (list.length > 0) {
+      config.mutators = list;
+    }
+  }
+
+  const bossParam = params.get('boss');
+  if (bossParam && bossParam.trim()) {
+    config.bossStrategy = bossParam.trim();
+  }
+
+  const parityParam = params.get('parity');
+  if (parityParam === '1' || parityParam === 'true') {
+    config.parityMode = true;
+  }
 
   const fogParam = params.get('fog');
   if (fogParam !== null && fogParam !== '') {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation, runMatch } from '../src/core/engine.js';
 import { MAP_IDS } from '../src/core/maps.js';
+import { MODE_IDS } from '../src/core/modes.js';
 import {
   BUILTIN_STRATEGY_IDS,
   createStrategyInstance,
@@ -170,5 +171,111 @@ describe('Registered strategies: contracts, Mind-Ray overlays, diversity, and pe
     });
     assert.equal(res.finished, true);
     assert.equal(res.placements.length, 2);
+  });
+
+  it('runs every built-in strategy across all 5 game modes without throwing or faulting', () => {
+    for (const gameMode of MODE_IDS) {
+      const res = runMatch({
+        seed: `all-brains-${gameMode}`,
+        mapId: gameMode === 'boss-raid' ? 'open-yard' : 'reactor-foundry',
+        gameMode,
+        entrants: BUILTIN_STRATEGY_IDS,
+        maxTicks: 420,
+        collectDebug: true,
+      });
+      assert.equal(res.finished, true);
+      for (const p of res.placements) {
+        assert.equal(p.faultCount, 0, `Strategy ${p.id} faulted in ${gameMode}`);
+      }
+    }
+  });
+
+  it('emits Round 2 Weapon Mind-Ray overlays (ricochet, cones, beam, arc, rings) and uses specials intelligently', () => {
+    const sim = createSimulation({
+      seed: 'weapon-mindray-inspect',
+      mapId: 'crossfire-pillars',
+      entrants: BUILTIN_STRATEGY_IDS,
+      maxTicks: 320,
+      collectDebug: true,
+    });
+
+    const stylesSeen = new Set();
+    let conesSeen = 0;
+    let ringsSeen = 0;
+    const specialsUsed = new Set();
+
+    for (let t = 0; t < 280 && !sim.isFinished(); t++) {
+      const stepRes = sim.step();
+      for (const ev of stepRes.events) {
+        if (ev.type === 'special_used') specialsUsed.add(ev.specialId);
+      }
+      for (const ov of Object.values(stepRes.overlays)) {
+        if (!ov) continue;
+        if (Array.isArray(ov.paths)) {
+          for (const p of ov.paths) stylesSeen.add(p.style);
+        }
+        if (Array.isArray(ov.cones)) conesSeen += ov.cones.length;
+        if (Array.isArray(ov.rings)) ringsSeen += ov.rings.length;
+      }
+    }
+
+    assert.ok(stylesSeen.has('ricochet'), 'A-Star should emit ricochet Mind-Ray paths');
+    assert.ok(stylesSeen.has('beam'), 'BayesHunter should emit beam Mind-Ray sightlines');
+    assert.ok(conesSeen > 0, 'MonteCarlo / GreedyBlitz should emit cone Mind-Rays');
+    assert.ok(ringsSeen > 0, 'FlowField / BayesHunter / ThreatMinimax should emit ring Mind-Rays');
+    assert.ok(specialsUsed.size >= 3, `Expected strategies to actively trigger specials, saw: ${[...specialsUsed].join(', ')}`);
+  });
+
+  it('keeps legacy Round 1 strategies (without useSpecial/targetPoint) running with 0 faults in all 5 modes', () => {
+    const legacyBot = {
+      manifest: {
+        id: 'legacy-r1-bot',
+        name: 'LegacyR1',
+        paradigm: 'Legacy',
+        tagline: 'Round 1 action shape only',
+        color: '#94a3b8',
+        version: '1.0.0',
+      },
+      decide(obs) {
+        const foe = obs.visibleEnemies[0];
+        return {
+          throttle: 0.5,
+          turn: 0.2,
+          aimAngle: foe ? foe.bearing : obs.self.heading,
+          fire: Boolean(foe),
+        };
+      },
+    };
+
+    for (const gameMode of MODE_IDS) {
+      const res = runMatch({
+        seed: `legacy-compat-${gameMode}`,
+        mapId: 'open-yard',
+        gameMode,
+        entrants: [legacyBot, 'a-star', 'greedy-blitz', 'threat-minimax'],
+        maxTicks: 260,
+      });
+      const legacyRow = res.placements.find((p) => p.id === 'legacy-r1-bot');
+      assert.ok(legacyRow);
+      assert.equal(legacyRow.faultCount, 0, `Legacy bot faulted in ${gameMode}`);
+    }
+  });
+
+  it('keeps 6-brain Overdrive + Meteor Shower + overlays under the 10 ms/tick performance budget', () => {
+    const start = performance.now();
+    const res = runMatch({
+      seed: 'perf-overdrive-meteors',
+      mapId: 'warp-nexus',
+      mutators: ['meteor-shower', 'ammo-frenzy'],
+      entrants: BUILTIN_STRATEGY_IDS,
+      maxTicks: 500,
+      collectDebug: true,
+    });
+    const elapsedMs = performance.now() - start;
+    const msPerTick = elapsedMs / Math.max(1, res.ticks);
+    assert.ok(
+      msPerTick < 10,
+      `Overdrive 6-brain + Meteor Shower took ${msPerTick.toFixed(2)} ms/tick (budget < 10ms)`
+    );
   });
 });

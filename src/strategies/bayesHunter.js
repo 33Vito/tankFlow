@@ -1,19 +1,25 @@
 /**
- * Strategy 4: BayesHunter (Probabilistic Inference / Recursive Bayesian Grid Filter)
- * - Maintains a persistent occupancy belief grid over enemy locations across ticks.
- * - Updates via motion diffusion (predict), negative LOS sweeps (clear empty space),
- *   visible enemy sightings, acoustic `shot_heard` pings, `wall_broken`, and `hit_taken` cues.
- * - Fires blind predictive intercept shots at high-confidence belief peaks around corners!
- * - Mind-Ray overlay: pulsing magenta belief heatmap + intercept reticle + aim vector.
+ * Strategy 4: BayesHunter — PHANTOM ORACLE (Bayesian Inference -> Stealth Phase-Rail Sniper)
+ * - Maintains a persistent recursive Bayesian occupancy belief grid across ticks.
+ * - Updates via motion diffusion, negative LOS sweeps, visible sightings, acoustic cues,
+ *   and 100%-confidence Sonar EMP pings piercing fog & walls!
+ * - Signature Weapon (Phase Rail-Beam): 10-tick charge telegraph -> instantaneous 560px
+ *   hitscan beam piercing 1 brick tile (36 dmg / 27 dmg through brick) and multiple tanks!
+ * - Special Ability (Sonar EMP Ping): 420px fog-piercing reveal + 180px EMP slow & interrupt.
+ * - Mind-Ray overlay: pulsing magenta belief heatmap + wall-piercing 'beam' sightline
+ *   labeled P=XX% BLIND SNIPE + 'sonar' ring.
  */
 
-import { TILE_EMPTY } from '../core/constants.js';
 import { angleDiff, clamp } from '../core/action.js';
-import { castRay, getTile, tileToWorld, worldToTile } from '../core/maps.js';
+import { castRay, isSolidTile, tileToWorld, worldToTile } from '../core/maps.js';
 import {
+  analyzeHazardThreats,
   analyzeIncomingProjectiles,
   avoidImmediateWall,
   computeLeadAim,
+  evaluatePickupValue,
+  findModeObjective,
+  inspectRailLine,
   inspectShotLine,
   steerTowardAngle,
   stormMargin,
@@ -24,13 +30,13 @@ export const MANIFEST = Object.freeze({
   id: 'bayes-hunter',
   name: 'BayesHunter',
   paradigm: 'Bayesian Inference',
-  tagline: 'Tracks unseen foes with a recursive belief grid and fires predictive snipes.',
-  color: '#e879f9',
-  version: '1.0.0',
+  tagline: 'Phantom Oracle: recursive belief filter with wall-piercing Phase Rail-Beam and Sonar EMP.',
+  color: '#FF0099',
+  version: '2.0.0',
 });
 
 /**
- * Create a stateful BayesHunter strategy instance.
+ * Create a stateful BayesHunter (Phantom Oracle) strategy instance.
  * @returns {import('../core/constants.js').TankStrategy}
  */
 export function createBayesHunterStrategy() {
@@ -41,37 +47,26 @@ export function createBayesHunterStrategy() {
   let initializedGrid = false;
   let lastBlindShotTick = -999;
 
-  /**
-   * Inject a 3x3 Gaussian likelihood bump centered at (cx, cy).
-   * @param {Uint8Array} tiles
-   * @param {number} c0
-   * @param {number} r0
-   * @param {number} strength
-   */
-  function addGaussianEvidence(tiles, c0, r0, strength) {
+  function addGaussianEvidence(tiles, c0, r0, strength, spreadFactor = 0.65) {
     for (let dr = -2; dr <= 2; dr++) {
       for (let dc = -2; dc <= 2; dc++) {
         const c = c0 + dc;
         const r = r0 + dr;
         if (c <= 0 || c >= cols - 1 || r <= 0 || r >= rows - 1) continue;
         const idx = r * cols + c;
-        if (tiles[idx] !== TILE_EMPTY) continue;
+        if (isSolidTile(tiles[idx])) continue;
         const distSq = dc * dc + dr * dr;
-        belief[idx] += strength * Math.exp(-distSq * 0.65);
+        belief[idx] += strength * Math.exp(-distSq * spreadFactor);
       }
     }
   }
 
-  /**
-   * Reset belief uniformly across walkable tiles inside the storm.
-   * @param {import('../core/constants.js').TankObservation['arena']} arena
-   */
   function resetUniform(arena) {
     let count = 0;
     for (let r = 1; r < rows - 1; r++) {
       for (let c = 1; c < cols - 1; c++) {
         const idx = r * cols + c;
-        if (arena.tiles[idx] === TILE_EMPTY) {
+        if (!isSolidTile(arena.tiles[idx])) {
           const w = tileToWorld(c, r, arena.tileSize);
           const inStorm = stormMargin(arena, w.x, w.y) > -20;
           belief[idx] = inStorm ? 1 : 0.05;
@@ -101,6 +96,8 @@ export function createBayesHunterStrategy() {
 
     decide(obs, _rng) {
       const { self, arena, visibleEnemies, pickups, recentEvents, tick } = obs;
+      const isRail = self.weaponId === 'laser';
+      const modeObj = findModeObjective(obs);
 
       if (!initializedGrid || belief.length !== arena.cols * arena.rows) {
         cols = arena.cols;
@@ -111,39 +108,37 @@ export function createBayesHunterStrategy() {
         initializedGrid = true;
       }
 
-      // 1. Predict step: diffuse probability across walkable neighbors (enemy motion model)
+      // 1. Predict step: diffuse probability across walkable (non-solid) neighbors
       scratch.fill(0);
       for (let r = 1; r < rows - 1; r++) {
         for (let c = 1; c < cols - 1; c++) {
           const idx = r * cols + c;
           const p = belief[idx];
-          if (p <= 1e-7 || arena.tiles[idx] !== TILE_EMPTY) continue;
+          if (p <= 1e-7 || isSolidTile(arena.tiles[idx])) continue;
 
-          const stay = p * 0.80;
+          const stay = p * 0.8;
           const spread = p * 0.05;
           scratch[idx] += stay;
 
-          // Distribute to empty cardinal neighbors (reflect blocked flow back to self)
           const n1 = idx - 1;
           const n2 = idx + 1;
           const n3 = idx - cols;
           const n4 = idx + cols;
-          if (arena.tiles[n1] === TILE_EMPTY) scratch[n1] += spread;
+          if (!isSolidTile(arena.tiles[n1])) scratch[n1] += spread;
           else scratch[idx] += spread;
-          if (arena.tiles[n2] === TILE_EMPTY) scratch[n2] += spread;
+          if (!isSolidTile(arena.tiles[n2])) scratch[n2] += spread;
           else scratch[idx] += spread;
-          if (arena.tiles[n3] === TILE_EMPTY) scratch[n3] += spread;
+          if (!isSolidTile(arena.tiles[n3])) scratch[n3] += spread;
           else scratch[idx] += spread;
-          if (arena.tiles[n4] === TILE_EMPTY) scratch[n4] += spread;
+          if (!isSolidTile(arena.tiles[n4])) scratch[n4] += spread;
           else scratch[idx] += spread;
         }
       }
 
-      // Swap scratch -> belief and softly downweight storm exterior
       for (let r = 1; r < rows - 1; r++) {
         for (let c = 1; c < cols - 1; c++) {
           const idx = r * cols + c;
-          if (arena.tiles[idx] !== TILE_EMPTY) {
+          if (isSolidTile(arena.tiles[idx])) {
             belief[idx] = 0;
             continue;
           }
@@ -156,7 +151,7 @@ export function createBayesHunterStrategy() {
         }
       }
 
-      // 2. Negative observation update: clear tiles seen empty via rotating 16-ray LOS sweep
+      // 2. Negative observation update: clear empty tiles via 16-ray LOS sweep
       const rayCount = 16;
       const maxRayDist = Number.isFinite(self.radarRange)
         ? Math.min(self.radarRange, 440)
@@ -187,19 +182,23 @@ export function createBayesHunterStrategy() {
         }
       }
 
-      // 3. Positive evidence: recent acoustic/combat events
+      // 3. Positive evidence: Sonar EMP pings (100% fog-piercing spikes!) & acoustic cues
       let sawAcousticPing = false;
+      let sawSonarPing = false;
       for (let i = 0; i < recentEvents.length; i++) {
         const ev = recentEvents[i];
-        if (ev.tick < tick - 2) continue; // Only ingest newly arrived events once
-        if (ev.type === 'shot_heard') {
+        if (ev.tick < tick - 2) continue;
+        if (ev.type === 'sonar_ping') {
+          const t = worldToTile(ev.x, ev.y, arena.tileSize);
+          addGaussianEvidence(arena.tiles, t.col, t.row, 1.8, 1.4);
+          sawSonarPing = true;
+        } else if (ev.type === 'shot_heard') {
           const t = worldToTile(ev.x, ev.y, arena.tileSize);
           addGaussianEvidence(arena.tiles, t.col, t.row, 0.38);
           sawAcousticPing = true;
         } else if (ev.type === 'wall_broken') {
           addGaussianEvidence(arena.tiles, ev.col, ev.row, 0.25);
         } else if (ev.type === 'hit_taken') {
-          // Project belief likelihood along incoming shot line
           for (let d = 100; d <= 260; d += 80) {
             const px = self.x + Math.cos(ev.fromAngle) * d;
             const py = self.y + Math.sin(ev.fromAngle) * d;
@@ -220,13 +219,20 @@ export function createBayesHunterStrategy() {
         }
       }
 
-      // 4. Positive evidence: directly visible enemies (+ predicted short-term motion)
+      // Subtle mode prior (enemies gravitate to KOTH hill / CTF core)
+      if (obs.mode && obs.mode.id === 'koth' && obs.mode.hill && tick % 15 === 0) {
+        const ht = worldToTile(obs.mode.hill.x, obs.mode.hill.y, arena.tileSize);
+        addGaussianEvidence(arena.tiles, ht.col, ht.row, 0.05, 0.35);
+      }
+
+      // 4. Positive evidence: visible enemies
       let primaryEnemy = null;
       let nearestDist = Infinity;
       for (let i = 0; i < visibleEnemies.length; i++) {
         const e = visibleEnemies[i];
-        if (e.distance < nearestDist) {
-          nearestDist = e.distance;
+        const effDist = e.distance - (e.carryingCore ? 140 : 0) - (e.isBoss ? 80 : 0);
+        if (effDist < nearestDist) {
+          nearestDist = effDist;
           primaryEnemy = e;
         }
         const curTile = worldToTile(e.x, e.y, arena.tileSize);
@@ -235,12 +241,11 @@ export function createBayesHunterStrategy() {
         addGaussianEvidence(arena.tiles, predTile.col, predTile.row, 0.45);
       }
 
-      // 5. Normalize posterior probability distribution & locate peak
+      // 5. Normalize posterior & locate peak
       let sum = 0;
       for (let i = 0; i < belief.length; i++) sum += belief[i];
       if (sum < 1e-6) {
         resetUniform(arena);
-        sum = 1;
       } else {
         const inv = 1 / sum;
         for (let i = 0; i < belief.length; i++) belief[i] *= inv;
@@ -253,7 +258,6 @@ export function createBayesHunterStrategy() {
       for (let r = 1; r < rows - 1; r++) {
         for (let c = 1; c < cols - 1; c++) {
           const p = belief[r * cols + c];
-          // Avoid picking own exact tile as peak
           if (Math.abs(c - selfTile.col) <= 1 && Math.abs(r - selfTile.row) <= 1) continue;
           if (p > peakProb) {
             peakProb = p;
@@ -262,11 +266,11 @@ export function createBayesHunterStrategy() {
           }
         }
       }
-
       const peakWorld = tileToWorld(peakCol, peakRow, arena.tileSize);
 
-      // Movement decision: dodge shells > escape storm > grab medkit > stalk peak/enemy
+      // Movement: dodge bullets/hazards -> storm -> high-urgency mode objective -> sniper kiting
       const incoming = analyzeIncomingProjectiles(obs, 0.65, 36);
+      const haz = analyzeHazardThreats(obs);
       const margin = stormMargin(arena, self.x, self.y);
       let desiredAngle = Math.atan2(peakWorld.y - self.y, peakWorld.x - self.x);
       let speedScale = 0.92;
@@ -281,6 +285,10 @@ export function createBayesHunterStrategy() {
         );
         speedScale = 1.0;
         intentLabel = 'Bayes Evasive Step';
+      } else if (haz.urgency > 0.45) {
+        desiredAngle = avoidImmediateWall(arena, self, Math.atan2(haz.escapeY, haz.escapeX), 32);
+        speedScale = 1.0;
+        intentLabel = 'Bayes Hazard Dodge';
       } else if (margin < 65) {
         desiredAngle = avoidImmediateWall(
           arena,
@@ -290,73 +298,127 @@ export function createBayesHunterStrategy() {
         );
         speedScale = 1.0;
         intentLabel = 'Storm Convergence';
+      } else if (modeObj && modeObj.urgency >= 0.82) {
+        desiredAngle = avoidImmediateWall(
+          arena,
+          self,
+          Math.atan2(modeObj.y - self.y, modeObj.x - self.x),
+          34
+        );
+        intentLabel = `Oracle ${modeObj.label}`;
       } else if (primaryEnemy) {
-        // Maintain tactical stalking distance (~200px) with slight strafe
+        // Phantom Oracle prefers long sniper range (~260-360px) to punish slow targets!
         const toEnemy = Math.atan2(primaryEnemy.y - self.y, primaryEnemy.x - self.x);
-        if (primaryEnemy.distance < 155) {
-          desiredAngle = avoidImmediateWall(arena, self, toEnemy + Math.PI * 0.78, 34);
-        } else if (primaryEnemy.distance > 255) {
-          desiredAngle = avoidImmediateWall(arena, self, toEnemy + 0.25, 34);
+        const minRange = isRail ? 235 : 155;
+        const maxRange = isRail ? 380 : 255;
+        if (primaryEnemy.distance < minRange) {
+          desiredAngle = avoidImmediateWall(arena, self, toEnemy + Math.PI * 0.82, 34);
+        } else if (primaryEnemy.distance > maxRange) {
+          desiredAngle = avoidImmediateWall(arena, self, toEnemy + 0.2, 34);
         } else {
           desiredAngle = avoidImmediateWall(arena, self, toEnemy + Math.PI * 0.48, 34);
         }
-        intentLabel = 'Bayes Target Lock';
+        intentLabel = self.chargeProgress > 0 ? 'RAIL CHARGE LOCK' : 'Oracle Target Lock';
       } else {
-        // Opportunistic nearby heal
-        let nearHeal = null;
+        let bestPk = null;
+        let bestPkScore = 40;
         for (let i = 0; i < pickups.length; i++) {
           const pk = pickups[i];
-          if (pk.kind === 'heal' && self.hp < 75 && Math.hypot(pk.x - self.x, pk.y - self.y) < 190) {
-            nearHeal = pk;
-            break;
+          const d = Math.hypot(pk.x - self.x, pk.y - self.y);
+          const sc = evaluatePickupValue(self, pk) - d * 0.3;
+          if (sc > bestPkScore) {
+            bestPkScore = sc;
+            bestPk = pk;
           }
         }
-        if (nearHeal) {
+        if (bestPk) {
           desiredAngle = avoidImmediateWall(
             arena,
             self,
-            Math.atan2(nearHeal.y - self.y, nearHeal.x - self.x),
+            Math.atan2(bestPk.y - self.y, bestPk.x - self.x),
             34
           );
-          intentLabel = 'Bayes Medkit Detour';
+          intentLabel = `Oracle Seeking ${bestPk.kind.toUpperCase()}`;
         } else {
           desiredAngle = avoidImmediateWall(arena, self, desiredAngle, 34);
-          if (sawAcousticPing) intentLabel = 'Acoustic Ping Lock';
+          if (sawSonarPing) intentLabel = 'SONAR LOCK-ON!';
+          else if (sawAcousticPing) intentLabel = 'Acoustic Ping Lock';
         }
       }
 
       const steer = steerTowardAngle(self.heading, desiredAngle, speedScale, true);
 
-      // Aiming & firing: visible target OR blind predictive snipe at concentrated belief peak
+      // Special Ability: Sonar EMP Ping (close defensive EMP OR fog-piercing radar pulse!)
+      let useSpecial = false;
+      const closeRusher = primaryEnemy && primaryEnemy.distance <= 178;
+      const needSonarSweep = visibleEnemies.length === 0 && tick > 25 && peakProb < 0.065;
+      if (self.specialId === 'sonar-emp' && self.specialCooldown === 0) {
+        if (closeRusher || needSonarSweep) {
+          useSpecial = true;
+          intentLabel = closeRusher ? 'SONAR EMP BLAST!' : 'SONAR FOG SWEEP!';
+        }
+      }
+
+      // Aiming & Phase Rail-Beam Firing (with 1-brick piercing & blind posterior snipes!)
       let aimAngle = Math.atan2(peakWorld.y - self.y, peakWorld.x - self.x);
       let interceptX = peakWorld.x;
       let interceptY = peakWorld.y;
       let fire = false;
+      let railCheck = null;
+      let isBlindSnipe = false;
 
       if (primaryEnemy) {
-        const lead = computeLeadAim(self, primaryEnemy);
-        aimAngle = lead.angle;
-        interceptX = lead.interceptX;
-        interceptY = lead.interceptY;
-        const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, primaryEnemy.distance);
-        if (err < 0.16 && !shot.blockedBySteel && self.fireCooldown === 0 && self.ammo > 0) {
-          fire = true;
+        if (isRail) {
+          // Account for 10-tick (0.33s) charge window lead!
+          const px = primaryEnemy.x + primaryEnemy.vx * 0.25;
+          const py = primaryEnemy.y + primaryEnemy.vy * 0.25;
+          aimAngle = Math.atan2(py - self.y, px - self.x);
+          interceptX = px;
+          interceptY = py;
+          const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
+          railCheck = inspectRailLine(arena, self, self.turretAngle, primaryEnemy.distance);
+          if (
+            err < 0.14 &&
+            railCheck.clear &&
+            !railCheck.blockedBySteel &&
+            primaryEnemy.distance <= 550 &&
+            self.fireCooldown === 0 &&
+            self.ammo > 0
+          ) {
+            fire = true;
+          }
+        } else {
+          const lead = computeLeadAim(self, primaryEnemy);
+          aimAngle = lead.angle;
+          interceptX = lead.interceptX;
+          interceptY = lead.interceptY;
+          const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
+          const shot = inspectShotLine(arena, self, self.turretAngle, primaryEnemy.distance);
+          if (err < 0.16 && !shot.blockedBySteel && self.fireCooldown === 0 && self.ammo > 0) {
+            fire = true;
+          }
         }
-      } else if (peakProb > 0.032 && tick - lastBlindShotTick >= 26 && self.ammo >= 2) {
-        // Blind predictive shot at unobserved posterior peak (including through brick!)
+      } else if (
+        (peakProb > 0.028 || sawSonarPing) &&
+        tick - lastBlindShotTick >= 24 &&
+        self.ammo >= 1
+      ) {
         const peakDist = Math.hypot(peakWorld.x - self.x, peakWorld.y - self.y);
         const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, peakDist);
+        railCheck = isRail
+          ? inspectRailLine(arena, self, self.turretAngle, peakDist)
+          : inspectShotLine(arena, self, self.turretAngle, peakDist);
+        const maxBlindRange = isRail ? 530 : 360;
         if (
-          peakDist < 360 &&
+          peakDist < maxBlindRange &&
           err < 0.15 &&
-          !shot.blockedBySteel &&
+          !railCheck.blockedBySteel &&
           self.fireCooldown === 0
         ) {
           fire = true;
+          isBlindSnipe = true;
           lastBlindShotTick = tick;
-          intentLabel = 'Blind Predictive Snipe';
+          intentLabel = railCheck.piercedBrick ? 'BLIND THROUGH-BRICK SNIPE!' : 'Blind Predictive Snipe';
         }
       }
 
@@ -380,22 +442,53 @@ export function createBayesHunterStrategy() {
             }
           }
         }
-        // Keep top 48 brightest cells so overlay stays fast & clean
         if (overlayTiles.length > 48) {
           overlayTiles.sort((a, b) => b.weight - a.weight);
           overlayTiles.length = 48;
         }
 
         const pct = Math.round(clamp(peakProb * 400, 5, 99));
+        const paths = [];
+        if (isRail) {
+          const line =
+            railCheck || inspectRailLine(arena, self, aimAngle, Math.min(540, Math.hypot(interceptX - self.x, interceptY - self.y)));
+          paths.push({
+            points: [
+              { x: self.x, y: self.y },
+              { x: line.endX, y: line.endY },
+            ],
+            style: /** @type {'beam'} */ ('beam'),
+          });
+        }
+
+        const rings = [];
+        if (self.specialId === 'sonar-emp' && (useSpecial || closeRusher)) {
+          rings.push({
+            x: self.x,
+            y: self.y,
+            radius: closeRusher ? 180 : 420,
+            kind: /** @type {'sonar'} */ ('sonar'),
+            label: closeRusher ? 'EMP 180px' : 'SONAR 420px',
+          });
+        }
+
         debug = {
           intentLabel,
           tiles: overlayTiles,
+          paths: paths.length > 0 ? paths : undefined,
+          rings: rings.length > 0 ? rings : undefined,
           markers: [
             {
               x: interceptX,
               y: interceptY,
               radius: 18,
-              label: primaryEnemy ? 'INTERCEPT' : `P=${pct}%`,
+              label: primaryEnemy
+                ? self.chargeProgress > 0
+                  ? `RAIL ${Math.round(self.chargeProgress * 100)}%`
+                  : 'INTERCEPT'
+                : isBlindSnipe || (railCheck && railCheck.piercedBrick)
+                  ? `P=${pct}% BLIND SNIPE`
+                  : `P=${pct}%`,
               kind: 'intercept',
             },
           ],
@@ -416,6 +509,7 @@ export function createBayesHunterStrategy() {
         turn: steer.turn,
         aimAngle,
         fire,
+        useSpecial,
         debug,
       };
     },

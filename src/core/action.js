@@ -3,6 +3,8 @@
  * Any strategy that throws or returns invalid/malicious data degrades safely to idle.
  */
 
+import { ARENA_HEIGHT, ARENA_WIDTH } from './constants.js';
+
 const TWO_PI = Math.PI * 2;
 
 /**
@@ -53,6 +55,8 @@ export function createIdleAction() {
     turretTurn: 0,
     aimAngle: null,
     fire: false,
+    useSpecial: false,
+    targetPoint: null,
     debug: undefined,
   };
 }
@@ -62,9 +66,10 @@ export function createIdleAction() {
  * Non-objects or malformed fields safely degrade to zero/idle values.
  * @param {unknown} raw
  * @param {boolean} [collectDebug=false]
+ * @param {{ width?: number, height?: number }} [arenaBounds]
  * @returns {import('./constants.js').TankAction}
  */
-export function sanitizeAction(raw, collectDebug = false) {
+export function sanitizeAction(raw, collectDebug = false, arenaBounds = undefined) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     return createIdleAction();
   }
@@ -91,6 +96,31 @@ export function sanitizeAction(raw, collectDebug = false) {
       : null;
 
   const fire = obj.fire === true;
+  const useSpecial = obj.useSpecial === true;
+
+  /** @type {import('./constants.js').Vec2 | null} */
+  let targetPoint = null;
+  if (
+    obj.targetPoint !== null &&
+    obj.targetPoint !== undefined &&
+    typeof obj.targetPoint === 'object' &&
+    !Array.isArray(obj.targetPoint)
+  ) {
+    const pt = /** @type {Record<string, unknown>} */ (obj.targetPoint);
+    if (
+      typeof pt.x === 'number' &&
+      Number.isFinite(pt.x) &&
+      typeof pt.y === 'number' &&
+      Number.isFinite(pt.y)
+    ) {
+      const maxW = arenaBounds?.width ?? ARENA_WIDTH;
+      const maxH = arenaBounds?.height ?? ARENA_HEIGHT;
+      targetPoint = {
+        x: clamp(pt.x, 0, maxW),
+        y: clamp(pt.y, 0, maxH),
+      };
+    }
+  }
 
   /** @type {import('./constants.js').MindRayOverlay | undefined} */
   let debug;
@@ -104,6 +134,8 @@ export function sanitizeAction(raw, collectDebug = false) {
     turretTurn,
     aimAngle,
     fire,
+    useSpecial,
+    targetPoint,
     debug,
   };
 }
@@ -141,7 +173,7 @@ export function safeDecide(strategy, obs, rng) {
     const raw = strategy.decide(obs, rng);
     const isValidObj = raw !== null && typeof raw === 'object' && !Array.isArray(raw);
     return {
-      action: sanitizeAction(raw, obs.collectDebug),
+      action: sanitizeAction(raw, obs.collectDebug, obs.arena),
       faulted: !isValidObj,
     };
   } catch {
