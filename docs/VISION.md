@@ -44,6 +44,16 @@ So a match stops being "red beat blue". It becomes:
 - **League mode:** 1v1 round-robin or free-for-all across many seeds, with points, Elo, Wilson confidence intervals, a head-to-head heatmap, and a click-through to watch any individual match.
 - **Evolution Lab:** a genetic algorithm evolves Darwin's weights against a gauntlet. The chart separates training fitness from held-out validation, so viewers can watch overfitting happen, then send the champion into the arena.
 
+## 4b. What ships in v2: "go loud"
+
+Feedback on v0.1 was that everything was too conservative. v2 keeps the glass box and turns up everything around it:
+
+- **Every algorithm gets a body and a weapon that match its mind.** A\* gets a ricochet rail and searches for bank shots. The state machine gets an armoured brick, a scattergun, and a BRACE state. Potential fields fire homing missiles, which are little potential fields themselves. Minimax gets a charge lance whose charge time *is* its search horizon, and its whole tree is drawn. The evolved brain gets a mortar that ignores walls. The emotional brain gets a flamethrower. The random baseline gets a chaos cannon. Different sizes, speeds, HP and armour make matchups rock-paper-scissors instead of a ladder: v1's 96% Darwin is now a league where every real brain sits between 54% and 63%.
+- **A loud art direction**: six neon palettes tied to procedural map families, glow, particles, tracers, smoke, scorch decals, screen shake, hit-stop and a kill-cam on the final blow. All of it is render-only, deterministic per replay, and switched off by `prefers-reduced-motion` (with a toggle).
+- **More ways to play and watch**: 8-tank free-for-alls, King of the Hill, Boss rush (one Titan vs a team that never talks to itself), battle royale, crate islands, destructible cover, EMPs that literally black out a brain's overlay, play-money bets before kick-off, and **Pilot**: a human with a joystick vs the algorithms, the only tank on the field that doesn't explain itself.
+
+The teaching value goes up with the noise. A weapon is a new failure mode to narrate (Ariadne's perfect bank shot, Oracle's telegraphed lance that a dodger can read, Darwin's mortar shells landing on an empty square). Asymmetric chassis make "why did X beat Y?" a real question that the head-to-head matrix answers.
+
 ## 5. Roadmap
 
 | Phase | Theme | Ideas |
@@ -51,7 +61,7 @@ So a match stops being "red beat blue". It becomes:
 | **v0.2: Classroom** | Teaching packs | Lesson presets ("Why A\* isn't enough", "Local minima"), quizzes that pause the match ("What will Sentinel do next?"), a step-through debugger for a single brain |
 | **v0.3: Workshop** | Write-your-own | In-browser brain editor with hot reload, brain sandboxing (Web Worker + time budget), a community brain gallery imported by URL |
 | **v0.4: LLM brains, honestly measured** | AI literacy | An adapter that lets an LLM be a brain (its natural-language rationale becomes the Thought), latency and cost shown as handicaps, and LLM-vs-classic leagues that show where language models help and where a 40-line FSM wins |
-| **v0.5: Broadcast** | Esports & streaming | Auto-director camera, auto-generated highlight reels (GIF/MP4), bracket tournaments, crowd predictions with scoring |
+| **v0.5: Broadcast** | Esports & streaming | Auto-director camera (v2 has the kill-cam), auto-generated highlight reels (GIF/MP4), bracket tournaments, crowd predictions with scoring (v2 has single-player bets), shareable human-pilot replays (the input log already exists) |
 | **v1.0: Platform** | Research & benchmarks | Versioned rule-sets, a public leaderboard with reproducible seeds, fog of war and team modes (cooperation/communication), and the same "glass box" framework for other domains (traffic, markets, ecosystems) |
 
 ## 6. Design principles
