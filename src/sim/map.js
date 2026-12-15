@@ -4,19 +4,35 @@ export const TILE = {
 	STEEL: 2,
 };
 
-const ARENA = `
+const SHATTER = `
 #############
-#S  #   #  S#
-#   #   #   #
+#S ++   ++ S#
+#  ++   ++  #
 #           #
-### #   # ###
+#++  + +  ++#
+#    + +    #
+# +       + #
+#    + +    #
+#++  + +  ++#
+#           #
+#  ++   ++  #
+#S ++   ++ S#
+#############
+`.trim();
+
+const OPEN = `
+#############
+#S    #    S#
 #     #     #
+#           #
+###       ###
+#     +     #
 # #       # #
-#     #     #
-### #   # ###
+#     +     #
+###       ###
 #           #
-#   #   #   #
-#S  #   #  S#
+#     #     #
+#S    #    S#
 #############
 `.trim();
 
@@ -24,7 +40,7 @@ const ARENA = `
  * @param {string} [ascii]
  * @returns {{ grid: number[][], width: number, height: number, spawns: {x:number,y:number}[] }}
  */
-export function parseMap(ascii = ARENA) {
+export function parseMap(ascii = OPEN) {
 	const rows = ascii
 		.trim()
 		.split("\n")
@@ -54,6 +70,11 @@ export function parseMap(ascii = ARENA) {
 	return { grid, width, height, spawns };
 }
 
+export function mapForMode(modeId) {
+	if (modeId === "shatter") return parseMap(SHATTER);
+	return parseMap(OPEN);
+}
+
 export function defaultMap() {
-	return parseMap(ARENA);
+	return parseMap(OPEN);
 }

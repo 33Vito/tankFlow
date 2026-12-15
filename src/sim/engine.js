@@ -1,10 +1,14 @@
-import { DIRS, DIR_LIST, blocked } from "./geo.js";
-import { defaultMap } from "./map.js";
+import { fireKit, occupant, stepArcs, stepBullets, stepMines } from "./ammo.js";
+import { DIRS, DIR_LIST, blocked, lineOfSight } from "./geo.js";
+import { kitFor } from "./kits.js";
+import { mapForMode } from "./map.js";
+import { inStorm, isBeaconCell, parseMode } from "./modes.js";
 import { fnv1a, mulberry32 } from "./rng.js";
 
 export const MAX_HP = 3;
-export const SHOT_COOLDOWN = 5;
-export const MAX_TICKS = 420;
+export const SHOT_COOLDOWN = 4;
+export const MAX_TICKS = 280;
+export const BEACON_WIN = 18;
 
 const IDLE_INTENT = {
 	label: "idle",
@@ -22,8 +26,7 @@ export function normalizeAction(raw) {
 		raw && (raw.move === "stay" || DIR_LIST.includes(raw.move))
 			? raw.move
 			: "stay";
-	const face =
-		raw && DIR_LIST.includes(raw.face) ? raw.face : undefined;
+	const face = raw && DIR_LIST.includes(raw.face) ? raw.face : undefined;
 	const fire = Boolean(raw && raw.fire);
 	const intent = raw && raw.intent ? raw.intent : IDLE_INTENT;
 	return {
@@ -53,8 +56,21 @@ function publicTank(t) {
 		y: t.y,
 		dir: t.dir,
 		hp: t.hp,
+		maxHp: t.maxHp,
 		cooldown: t.cooldown,
+		score: t.score,
+		scrambled: t.scrambled,
+		overcharge: t.overcharge,
+		ammo: t.kit.ammo,
+		scale: t.kit.scale,
+		weapon: t.kit.weapon,
 	};
+}
+
+function visibleTo(state, tank, other) {
+	if (state.mode !== "fog") return true;
+	if (state.tick > 0 && state.tick % 12 === 0) return true;
+	return lineOfSight(state.grid, tank.x, tank.y, other.x, other.y);
 }
 
 /**
@@ -64,73 +80,50 @@ function publicTank(t) {
  */
 export function makeView(state, tankId, rng) {
 	const self = state.tanks.find((t) => t.id === tankId);
+	const fogged = self.scrambled > 0;
+	const enemies = state.tanks
+		.filter((t) => t.alive && t.id !== tankId)
+		.filter((t) => !fogged && visibleTo(state, self, t))
+		.map(publicTank);
 	return {
 		self: publicTank(self),
-		enemies: state.tanks
-			.filter((t) => t.alive && t.id !== tankId)
-			.map(publicTank),
+		enemies,
 		bullets: state.bullets
 			.filter((b) => b.alive)
-			.map((b) => ({ ownerId: b.ownerId, x: b.x, y: b.y, dir: b.dir })),
+			.filter((b) => state.mode !== "fog" || visibleTo(state, self, b))
+			.map((b) => ({
+				ownerId: b.ownerId,
+				x: b.x,
+				y: b.y,
+				dir: b.dir,
+				kind: b.kind,
+			})),
+		mines: state.mines.map((m) => ({ x: m.x, y: m.y, ownerId: m.ownerId })),
+		crates: state.crates.map((c) => ({ x: c.x, y: c.y })),
 		grid: state.grid,
 		width: state.width,
 		height: state.height,
 		tick: state.tick,
+		mode: state.mode,
+		stormInset: state.stormInset,
 		rng,
 	};
 }
 
-function tankAt(state, x, y, exceptId) {
-	return state.tanks.find(
-		(t) => t.alive && t.x === x && t.y === y && t.id !== exceptId,
-	);
-}
-
-function applyFire(state, tank, events) {
-	const d = DIRS[tank.dir];
-	const x = tank.x + d.x;
-	const y = tank.y + d.y;
-	tank.cooldown = SHOT_COOLDOWN;
-	if (blocked(state.grid, x, y)) {
-		events.push({
-			tick: state.tick,
-			type: "block",
-			tankId: tank.id,
-			text: `${tank.name} shot the wall`,
-		});
-		return;
-	}
-	const victim = tankAt(state, x, y, tank.id);
-	if (victim) {
-		hitTank(state, victim, tank.id, events);
-		return;
-	}
-	state.bullets.push({
-		id: `b${state.nextBulletId}`,
-		ownerId: tank.id,
-		x,
-		y,
-		dir: tank.dir,
-		alive: true,
-		fresh: true,
-	});
-	state.nextBulletId += 1;
-	events.push({
-		tick: state.tick,
-		type: "shot",
-		tankId: tank.id,
-		text: `${tank.name} fired ${tank.dir}`,
-	});
-}
-
-function hitTank(state, victim, ownerId, events) {
-	victim.hp -= 1;
+export function hitTank(state, victim, ownerId, events, dmg = 1, pierce = false) {
+	if (!victim.alive) return;
+	const armor = victim.kit.armor || 0;
+	const applied = pierce ? dmg : dmg > 1 ? Math.max(1, dmg - armor) : dmg;
+	victim.hp -= applied;
 	const attacker = state.tanks.find((t) => t.id === ownerId);
 	events.push({
 		tick: state.tick,
 		type: "hit",
 		tankId: ownerId,
 		targetId: victim.id,
+		x: victim.x,
+		y: victim.y,
+		dmg: applied,
 		text: `${attacker ? attacker.name : ownerId} hit ${victim.name} (${victim.hp} hp)`,
 	});
 	if (victim.hp <= 0) {
@@ -142,40 +135,11 @@ function hitTank(state, victim, ownerId, events) {
 			type: "kill",
 			tankId: ownerId,
 			targetId: victim.id,
+			x: victim.x,
+			y: victim.y,
 			text: `${victim.name} is down`,
 		});
 	}
-}
-
-function moveBullets(state, events) {
-	for (const b of state.bullets) {
-		if (!b.alive) continue;
-		if (b.fresh) {
-			b.fresh = false;
-			const occupant = tankAt(state, b.x, b.y, b.ownerId);
-			if (occupant) {
-				b.alive = false;
-				hitTank(state, occupant, b.ownerId, events);
-			}
-			continue;
-		}
-		const d = DIRS[b.dir];
-		const x = b.x + d.x;
-		const y = b.y + d.y;
-		if (blocked(state.grid, x, y)) {
-			b.alive = false;
-			continue;
-		}
-		const occupant = tankAt(state, x, y, b.ownerId);
-		if (occupant) {
-			b.alive = false;
-			hitTank(state, occupant, b.ownerId, events);
-			continue;
-		}
-		b.x = x;
-		b.y = y;
-	}
-	state.bullets = state.bullets.filter((b) => b.alive);
 }
 
 function resolveMoves(state, desired) {
@@ -218,8 +182,110 @@ function resolveMoves(state, desired) {
 	}
 }
 
+function pickEmpty(state, rng, occupied) {
+	const cells = [];
+	for (let y = 1; y < state.height - 1; y += 1) {
+		for (let x = 1; x < state.width - 1; x += 1) {
+			if (state.grid[y][x] !== 0) continue;
+			const key = `${x},${y}`;
+			if (occupied.has(key)) continue;
+			cells.push({ x, y });
+		}
+	}
+	if (cells.length === 0) return null;
+	return cells[Math.floor(rng() * cells.length)];
+}
+
+function placeCrates(state, rng, count) {
+	const occupied = new Set(state.tanks.map((t) => `${t.x},${t.y}`));
+	for (const c of state.crates) occupied.add(`${c.x},${c.y}`);
+	for (let i = 0; i < count; i += 1) {
+		const cell = pickEmpty(state, rng, occupied);
+		if (!cell) break;
+		state.crates.push({ x: cell.x, y: cell.y });
+		occupied.add(`${cell.x},${cell.y}`);
+	}
+}
+
+function applyMode(state, events, worldRng) {
+	if (state.mode === "vice" && state.tick > 0 && state.tick % 36 === 0 && state.stormInset < 4) {
+		state.stormInset += 1;
+		events.push({
+			tick: state.tick,
+			type: "storm",
+			text: `the vice closes to ${state.stormInset}`,
+		});
+	}
+	if (state.tick === state.surgeTick) {
+		for (const t of state.tanks) t.cooldown = 0;
+		events.push({
+			tick: state.tick,
+			type: "surge",
+			text: "crowd surge: every barrel is hot",
+		});
+	}
+	if (state.jamTick > 0 && state.tick === state.jamTick) {
+		for (const t of state.tanks) t.scrambled = Math.max(t.scrambled, 4);
+		events.push({
+			tick: state.tick,
+			type: "jam",
+			text: "spectator jam: overlays white out",
+		});
+	}
+	if (state.dropTick > 0 && state.tick === state.dropTick) {
+		placeCrates(state, worldRng, 1);
+		events.push({
+			tick: state.tick,
+			type: "drop",
+			text: "a crate falls from the stands",
+		});
+	}
+	for (const tank of state.tanks) {
+		if (!tank.alive) continue;
+		if (state.mode === "vice" && inStorm(state, tank.x, tank.y) && state.tick % 3 === 0) {
+			hitTank(state, tank, "storm", events, 1);
+		}
+		if (state.mode === "beacon" && isBeaconCell(state, tank.x, tank.y)) {
+			tank.score += 1;
+			if (tank.score % 3 === 0 || tank.score >= BEACON_WIN) {
+				events.push({
+					tick: state.tick,
+					type: "score",
+					tankId: tank.id,
+					text: `${tank.name} holds the beacon (${tank.score})`,
+				});
+			}
+		}
+		const crateIdx = state.crates.findIndex((c) => c.x === tank.x && c.y === tank.y);
+		if (crateIdx >= 0) {
+			tank.overcharge = 1;
+			state.crates.splice(crateIdx, 1);
+			events.push({
+				tick: state.tick,
+				type: "crate",
+				tankId: tank.id,
+				text: `${tank.name} overcharges the next round`,
+			});
+		}
+	}
+}
+
 function checkEnd(state, events) {
 	const living = state.tanks.filter((t) => t.alive);
+	if (state.mode === "beacon") {
+		const byScore = [...state.tanks].sort((a, b) => b.score - a.score || b.kills - a.kills || a.slot - b.slot);
+		if (byScore[0] && byScore[0].score >= BEACON_WIN) {
+			state.phase = "over";
+			state.winnerId = byScore[0].id;
+			events.push({
+				tick: state.tick,
+				type: "win",
+				tankId: byScore[0].id,
+				text: `${byScore[0].name} owns the beacon`,
+			});
+			return;
+		}
+	}
 	if (living.length === 1) {
 		state.phase = "over";
 		state.winnerId = living[0].id;
@@ -234,9 +300,10 @@ function checkEnd(state, events) {
 	if (living.length === 0 || state.tick >= MAX_TICKS) {
 		state.phase = "over";
 		const ranked = [...state.tanks].sort(
-			(a, b) => b.kills - a.kills || b.hp - a.hp || a.slot - b.slot,
+			(a, b) => b.score - a.score || b.kills - a.kills || b.hp - a.hp || a.slot - b.slot,
 		);
-		state.winnerId = ranked[0] && ranked[0].alive ? ranked[0].id : null;
+		state.winnerId = ranked[0] && ranked[0].alive ? ranked[0].id : ranked[0] ? ranked[0].id : null;
+		if (living.length === 0) state.winnerId = ranked[0] ? ranked[0].id : null;
 		const text = state.winnerId
 			? `${ranked[0].name} wins the clock on score`
 			: "draw, no one stands";
@@ -253,8 +320,9 @@ function checkEnd(state, events) {
  * Apply already-normalized actions. Does not call bots. Used by lookahead.
  * @param {any} state
  * @param {Map<string, import('../bots/types.js').BotAction>} actions
+ * @param {() => number} [worldRng]
  */
-export function applyActions(state, actions) {
+export function applyActions(state, actions, worldRng = () => 0.5) {
 	const events = [];
 	if (state.phase !== "running") return events;
 
@@ -268,24 +336,33 @@ export function applyActions(state, actions) {
 		if (action.face) tank.dir = action.face;
 		else if (action.move !== "stay") tank.dir = action.move;
 		tank.intent = action.intent;
-		if (action.fire && tank.cooldown === 0) applyFire(state, tank, events);
-		if (action.move !== "stay") {
-			const d = DIRS[action.move];
+		if (tank.scrambled > 0) tank.scrambled -= 1;
+		let move = action.move;
+		if (tank.kit.moveEvery > 1) {
+			tank.moveWait += 1;
+			if (tank.moveWait % tank.kit.moveEvery !== 0) move = "stay";
+		}
+		tank.lastMove = move;
+		if (action.fire && tank.cooldown === 0) fireKit(state, tank, events, hitTank);
+		if (move !== "stay") {
+			const d = DIRS[move];
 			desired.set(tank.id, { x: tank.x + d.x, y: tank.y + d.y });
 		} else {
 			desired.set(tank.id, { x: tank.x, y: tank.y });
 		}
 	}
 
-	moveBullets(state, events);
+	stepBullets(state, events, hitTank);
+	stepArcs(state, events, hitTank);
 	resolveMoves(state, desired);
+	stepMines(state, events, hitTank);
 
 	for (const b of state.bullets) {
 		if (!b.alive) continue;
-		const occupant = tankAt(state, b.x, b.y, b.ownerId);
-		if (occupant) {
+		const here = occupant(state, b.x, b.y, b.ownerId);
+		if (here) {
 			b.alive = false;
-			hitTank(state, occupant, b.ownerId, events);
+			hitTank(state, here, b.ownerId, events, 1);
 		}
 	}
 	state.bullets = state.bullets.filter((b) => b.alive);
@@ -294,6 +371,7 @@ export function applyActions(state, actions) {
 		if (tank.cooldown > 0) tank.cooldown -= 1;
 	}
 
+	applyMode(state, events, worldRng);
 	checkEnd(state, events);
 	return events;
 }
@@ -302,14 +380,17 @@ export function fingerprint(state) {
 	const tanks = state.tanks
 		.map(
 			(t) =>
-				`${t.id}:${t.x},${t.y},${t.dir},${t.hp},${t.alive ? 1 : 0},${t.kills}`,
+				`${t.id}:${t.x},${t.y},${t.dir},${t.hp},${t.alive ? 1 : 0},${t.kills},${t.score},${t.scrambled}`,
 		)
 		.join("|");
 	const bullets = state.bullets
 		.filter((b) => b.alive)
-		.map((b) => `${b.x},${b.y},${b.dir},${b.ownerId}`)
+		.map((b) => `${b.x},${b.y},${b.dir},${b.kind},${b.ownerId}`)
 		.join("|");
-	return `${state.tick};${state.phase};${state.winnerId || "-"};${tanks};${bullets}`;
+	const mines = state.mines.map((m) => `${m.x},${m.y},${m.ownerId}`).join("|");
+	const crates = state.crates.map((c) => `${c.x},${c.y}`).join("|");
+	const bricks = state.grid.flat().join("");
+	return `${state.tick};${state.mode};${state.stormInset};${state.phase};${state.winnerId || "-"};${tanks};${bullets};${mines};${crates};${bricks}`;
 }
 
 export function cloneState(state) {
@@ -319,14 +400,18 @@ export function cloneState(state) {
 /**
  * @param {object} opts
  * @param {number} [opts.seed]
- * @param {ReturnType<typeof defaultMap>} [opts.map]
+ * @param {string} [opts.mode]
+ * @param {number} [opts.jamTick]
+ * @param {ReturnType<typeof mapForMode>} [opts.map]
  * @param {import('../bots/types.js').Bot[]} opts.bots
  */
-export function createMatch({ seed = 1, map = defaultMap(), bots }) {
+export function createMatch({ seed = 1, mode, jamTick = 0, map, bots }) {
 	if (!bots || bots.length < 2) throw new Error("need at least two bots");
-	const n = Math.min(bots.length, map.spawns.length);
+	const parsed = parseMode(mode, seed);
+	const board = map || mapForMode(parsed.id);
+	const n = Math.min(bots.length, board.spawns.length);
 	const rng = mulberry32(seed >>> 0);
-	const spawns = map.spawns.slice();
+	const spawns = board.spawns.slice();
 	for (let i = spawns.length - 1; i > 0; i -= 1) {
 		const j = Math.floor(rng() * (i + 1));
 		const tmp = spawns[i];
@@ -338,6 +423,7 @@ export function createMatch({ seed = 1, map = defaultMap(), bots }) {
 	for (let i = 0; i < n; i += 1) {
 		const bot = bots[i];
 		const spawn = spawns[i];
+		const kit = kitFor(bot);
 		tanks.push({
 			id: `t${i}`,
 			slot: i,
@@ -345,14 +431,21 @@ export function createMatch({ seed = 1, map = defaultMap(), bots }) {
 			name: bot.name,
 			title: bot.title,
 			motto: bot.motto,
-			color: bot.color,
+			color: kit.color || bot.color,
+			kit,
 			x: spawn.x,
 			y: spawn.y,
-			dir: faceSpawn(spawn, map.width, map.height),
-			hp: MAX_HP,
+			dir: faceSpawn(spawn, board.width, board.height),
+			hp: kit.hp,
+			maxHp: kit.hp,
 			cooldown: 0,
 			alive: true,
 			kills: 0,
+			score: 0,
+			scrambled: 0,
+			overcharge: 0,
+			moveWait: 0,
+			lastMove: "stay",
 			intent: {
 				label: "deployed",
 				reason: `${bot.name} takes the field`,
@@ -363,29 +456,41 @@ export function createMatch({ seed = 1, map = defaultMap(), bots }) {
 	}
 
 	const streams = bots.slice(0, n).map((_, i) => mulberry32((seed >>> 0) + (i + 1) * 9973));
+	const worldRng = mulberry32((seed >>> 0) ^ 0x9e3779b9);
 
 	const state = {
 		seed: seed >>> 0,
 		tick: 0,
 		phase: "running",
 		winnerId: null,
-		grid: map.grid,
-		width: map.width,
-		height: map.height,
+		mode: parsed.id,
+		stormInset: 0,
+		surgeTick: 40 + ((seed >>> 0) % 23),
+		jamTick: Number(jamTick) | 0,
+		dropTick: 52 + ((seed >>> 0) % 19),
+		grid: board.grid.map((row) => row.slice()),
+		width: board.width,
+		height: board.height,
 		tanks,
 		bullets: [],
+		arcs: [],
+		mines: [],
+		crates: [],
 		nextBulletId: 1,
 	};
+
+	placeCrates(state, worldRng, parsed.id === "fog" ? 4 : 2);
 
 	return {
 		state,
 		bots: bots.slice(0, n),
 		streams,
+		worldRng,
 		events: [
 			{
 				tick: 0,
 				type: "start",
-				text: `seed ${seed >>> 0} · ${tanks.map((t) => t.name).join(" vs ")}`,
+				text: `${parsed.title} · seed ${seed >>> 0} · ${tanks.map((t) => t.name).join(" vs ")}`,
 			},
 		],
 	};
@@ -444,7 +549,7 @@ export function stepMatch(match) {
 			});
 		}
 	}
-	const produced = applyActions(match.state, actions);
+	const produced = applyActions(match.state, actions, match.worldRng);
 	match.events.push(...produced);
 	return produced;
 }
@@ -459,15 +564,15 @@ export function runToEnd(match, maxTicks = MAX_TICKS) {
 
 export function summarize(match) {
 	const winner = match.state.tanks.find((t) => t.id === match.state.winnerId);
-	const log = match.events
-		.map((e) => `${e.tick}\t${e.type}\t${e.text}`)
-		.join("\n");
+	const log = match.events.map((e) => `${e.tick}\t${e.type}\t${e.text}`).join("\n");
 	return {
 		seed: match.state.seed,
+		mode: match.state.mode,
 		ticks: match.state.tick,
 		phase: match.state.phase,
 		winnerId: match.state.winnerId,
 		winnerName: winner ? winner.name : null,
+		winnerBot: winner ? winner.botId : null,
 		fingerprint: fingerprint(match.state),
 		eventHash: fnv1a(log),
 		tanks: match.state.tanks.map((t) => ({
@@ -477,6 +582,7 @@ export function summarize(match) {
 			alive: t.alive,
 			hp: t.hp,
 			kills: t.kills,
+			score: t.score,
 			x: t.x,
 			y: t.y,
 		})),

@@ -8,3 +8,6 @@ ts	phase	decision	why	evidence	result
 2026-12-15T08:05:42Z	ui	stopped rebuilding roster cards every frame	puppeteer click failed with Node is detached, so card clicks were racing the rAF loop	src/ui/app.js renderRoster	browser click selected ROOK
 2026-12-15T08:05:42Z	verify	Chrome 1280 and 390x844 against localhost:4173 seed 42	prove-it-works on the real page, not a compile	/opt/cursor/artifacts/glass_command_decisions_visible.png, proof_iphone.png, /tmp/tf-verify/report.json	VERIFIED pause, step 8 to 10, intents, stacked phone layout, 44px buttons
 2026-12-15T08:05:42Z	blast	safety fact is same seed plus loadout equals same fingerprint, no runtime network	greenfield static site, grep found no fetch	tests/determinism.test.js, grep fetch	proven by run
+2026-12-15T09:56:00Z	design	kept integer grid, tagged ammo, mode rules, FX from events	continuous physics would hide the algorithm. kits.js is the source of truth so hull and ammo stay coupled	src/sim/kits.js, ammo.js, modes.js	open
+2026-12-15T09:56:00Z	product	spectator call and jam live in the URL, cheer is cosmetic	a mid-match crate button that is not seeded would break rematch	src/ui/app.js writeUrl	open
+2026-12-15T09:56:00Z	balance	win-rate decision: no name above ~45% overall, every name wins at least once	explain-the-number: 20 seeds x 4 modes, stride 17	scripts/win-rates.mjs	open

@@ -1,4 +1,5 @@
 import { applyActions, normalizeAction } from "../sim/engine.js";
+import { kitFor } from "../sim/kits.js";
 import { faceToward, lineOfSight, manhattan } from "../sim/geo.js";
 
 const MOVES = /** @type {const} */ (["stay", "N", "E", "S", "W"]);
@@ -7,16 +8,27 @@ export function createOracle() {
 	return {
 		id: "oracle",
 		name: "NOX",
-		title: "Lookahead",
-		motto: "One tick is enough if you score it.",
-		color: "#c77dff",
+		title: "Laser oracle",
+		motto: "One tick of beam and EMP if the score says so.",
+		color: "#d24bff",
 		step(view) {
 			const me = view.self;
 			if (view.enemies.length === 0) {
+				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+				const move =
+					me.x === core.x && me.y === core.y
+						? "stay"
+						: me.x < core.x
+							? "E"
+							: me.x > core.x
+								? "W"
+								: me.y < core.y
+									? "S"
+									: "N";
 				return {
-					move: "stay",
+					move,
 					fire: false,
-					intent: { label: "done", reason: "forecast is empty", aimId: null, path: [] },
+					intent: { label: "search", reason: "forecast empty, walk the middle", aimId: null, path: [me, core] },
 				};
 			}
 
@@ -88,6 +100,7 @@ function scoreCandidate(view, action) {
 	for (const e of view.enemies) {
 		const later = enemies.find((x) => x.id === e.id);
 		if (later) score += (e.hp - later.hp) * 14;
+		if (later && later.scrambled > 0) score += 8;
 	}
 	const aim =
 		[...view.enemies].sort(
@@ -97,7 +110,10 @@ function scoreCandidate(view, action) {
 		const after = enemies.find((x) => x.id === aim.id) || self;
 		const dist = manhattan(self, after);
 		score += dist <= 4 ? 3 - dist * 0.4 : -dist * 0.2;
-		if (lineOfSight(world.grid, self.x, self.y, after.x, after.y) && (self.x === after.x || self.y === after.y)) {
+		if (
+			lineOfSight(world.grid, self.x, self.y, after.x, after.y) &&
+			(self.x === after.x || self.y === after.y)
+		) {
 			score += 6;
 		}
 	}
@@ -109,7 +125,15 @@ function scoreCandidate(view, action) {
 		(view.self.x === aim.x || view.self.y === aim.y) &&
 		lineOfSight(view.grid, view.self.x, view.self.y, aim.x, aim.y)
 	) {
-		score += 10;
+		score += 12;
+	}
+	if (view.mode === "vice" && action.move !== "stay") score += 3;
+	if (view.mode === "beacon") {
+		const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+		const before = Math.abs(view.self.x - core.x) + Math.abs(view.self.y - core.y);
+		const after = Math.abs(self.x - core.x) + Math.abs(self.y - core.y);
+		score += (before - after) * 3;
+		if (self.x === core.x && self.y === core.y) score += 4;
 	}
 	if (view.tick > 140 && action.move !== "stay") score += 2;
 
@@ -122,24 +146,26 @@ function scoreCandidate(view, action) {
 		label = "finish";
 		reason = "forecast kills on this tick";
 	} else if (action.fire) {
-		label = "commit shot";
-		reason = "the lane scores higher with a round in it";
+		label = "cut beam";
+		reason = "the lane scores higher with a laser in it";
 	}
 
 	return { score, label, reason, aim };
 }
 
 function reconstruct(view) {
-	const tanks = [
-		tankFrom(view.self, 0),
-		...view.enemies.map((e, i) => tankFrom(e, i + 1)),
-	];
+	const tanks = [tankFrom(view.self, 0), ...view.enemies.map((e, i) => tankFrom(e, i + 1))];
 	return {
 		seed: 0,
 		tick: view.tick,
 		phase: "running",
 		winnerId: null,
-		grid: view.grid,
+		mode: view.mode || "shatter",
+		stormInset: view.stormInset || 0,
+		surgeTick: -1,
+		jamTick: -1,
+		dropTick: -1,
+		grid: view.grid.map((row) => row.slice()),
 		width: view.width,
 		height: view.height,
 		tanks,
@@ -149,14 +175,38 @@ function reconstruct(view) {
 			x: b.x,
 			y: b.y,
 			dir: b.dir,
+			kind: b.kind || "slug",
+			bounces: 0,
+			life: 8,
+			targetId: null,
 			alive: true,
 			fresh: false,
 		})),
+		arcs: [],
+		mines: (view.mines || []).map((m, i) => ({
+			id: `pm${i}`,
+			ownerId: m.ownerId,
+			x: m.x,
+			y: m.y,
+			armed: true,
+			dmg: 2,
+		})),
+		crates: (view.crates || []).map((c) => ({ x: c.x, y: c.y })),
 		nextBulletId: 99,
 	};
 }
 
+function kitFromAmmo(t) {
+	if (t.ammo === "spread") return kitFor({ id: "hunter" });
+	if (t.ammo === "arc") return kitFor({ id: "cartographer" });
+	if (t.ammo === "trap") return kitFor({ id: "baiter" });
+	if (t.ammo === "beam") return kitFor({ id: "oracle" });
+	if (t.ammo === "homing") return kitFor({ id: "pilot" });
+	return kitFor({ id: "slug" });
+}
+
 function tankFrom(t, slot) {
+	const kit = kitFromAmmo(t);
 	return {
 		id: t.id,
 		slot,
@@ -165,13 +215,20 @@ function tankFrom(t, slot) {
 		title: "",
 		motto: "",
 		color: t.color,
+		kit,
 		x: t.x,
 		y: t.y,
 		dir: t.dir,
 		hp: t.hp,
+		maxHp: t.maxHp || kit.hp,
 		cooldown: t.cooldown,
-		alive: true,
+		alive: t.hp > 0,
 		kills: 0,
+		score: t.score || 0,
+		scrambled: t.scrambled || 0,
+		overcharge: t.overcharge || 0,
+		moveWait: 0,
+		lastMove: "stay",
 		intent: { label: "", reason: "", aimId: null, path: [] },
 	};
 }

@@ -6,6 +6,7 @@
 		"start": "python3 -m http.server 4173",
 		"test": "node --test tests/*.test.js",
 		"match": "node scripts/run-match.mjs",
+		"win-rates": "node scripts/win-rates.mjs --runs 20 --start 1",
 		"foldable": "node scripts/foldable-check.mjs"
 	}
 }

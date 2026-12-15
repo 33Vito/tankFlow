@@ -6,12 +6,12 @@ export function createCartographer() {
 	return {
 		id: "cartographer",
 		name: "MIRA",
-		title: "Cartographer",
-		motto: "Take the nest. Hold the lane.",
-		color: "#3cffd0",
+		title: "Siege mortar",
+		motto: "Heavy hull. Take the nest. Hang the arc.",
+		color: "#00f5c8",
 		step(view) {
 			const me = view.self;
-			if (view.enemies.length === 0) {
+			if (view.enemies.length === 0 && view.mode !== "beacon") {
 				return {
 					move: "stay",
 					fire: false,
@@ -20,48 +20,66 @@ export function createCartographer() {
 			}
 
 			const occupied = new Set(view.enemies.map((e) => `${e.x},${e.y}`));
-			let best = null;
-			let bestScore = -Infinity;
-			for (let y = 1; y < view.height - 1; y += 1) {
-				for (let x = 1; x < view.width - 1; x += 1) {
-					if (view.grid[y][x] !== 0) continue;
-					if (occupied.has(`${x},${y}`) && !(x === me.x && y === me.y)) continue;
-					const score = nestScore(view, x, y, me);
-					if (score > bestScore) {
-						bestScore = score;
-						best = { x, y };
+			const preferred = preferredNest(view, me);
+			let best = preferred;
+			let bestScore = preferred ? 999 : -Infinity;
+			if (!preferred) {
+				for (let y = 1; y < view.height - 1; y += 1) {
+					for (let x = 1; x < view.width - 1; x += 1) {
+						if (view.grid[y][x] !== 0) continue;
+						if (occupied.has(`${x},${y}`) && !(x === me.x && y === me.y)) continue;
+						const score = nestScore(view, x, y, me);
+						if (score > bestScore) {
+							bestScore = score;
+							best = { x, y };
+						}
 					}
 				}
 			}
 
-			if (!nest || nestScore(view, nest.x, nest.y, me) < bestScore - 4) nest = best || me;
+			if (!nest || (preferred && (nest.x !== preferred.x || nest.y !== preferred.y))) {
+				nest = best || me;
+			} else if (!preferred && nestScore(view, nest.x, nest.y, me) < bestScore - 4) {
+				nest = best || me;
+			}
 			const path = bfsPath(view.grid, me.x, me.y, nest.x, nest.y, occupied);
-			const visible = view.enemies
-				.filter((e) => lineOfSight(view.grid, me.x, me.y, e.x, e.y))
-				.sort((a, b) => manhattan(me, a) - manhattan(me, b) || a.id.localeCompare(b.id));
-			const target = visible[0] || view.enemies[0];
+			const target = [...view.enemies].sort(
+				(a, b) => manhattan(me, a) - manhattan(me, b) || a.id.localeCompare(b.id),
+			)[0];
 			const atNest = me.x === nest.x && me.y === nest.y;
 			const move = !atNest && path.length >= 2 ? dirFromTo(me, path[1]) : "stay";
-			const canShoot =
-				target &&
-				lineOfSight(view.grid, me.x, me.y, target.x, target.y) &&
-				(me.x === target.x || me.y === target.y);
+			const face = target ? faceOrtho(me, target) : undefined;
 
 			return {
 				move,
-				face: canShoot ? faceOrtho(me, target) : undefined,
-				fire: Boolean(canShoot),
+				face,
+				fire: Boolean(target && atNest),
 				intent: {
-					label: atNest ? `nest vs ${target.name}` : `path to nest`,
+					label: atNest ? `mortar ${target ? target.name : ""}` : "path to nest",
 					reason: atNest
-						? `holding ${me.x},${me.y} with a lane on ${target.name}`
-						: `walking ${path.length} cells to a covered lane`,
-					aimId: canShoot ? target.id : null,
+						? `holding ${me.x},${me.y}, hanging an arc`
+						: `walking ${path.length} cells in the heavy hull`,
+					aimId: target ? target.id : null,
 					path,
 				},
 			};
 		},
 	};
+}
+
+function preferredNest(view, me) {
+	if (view.mode === "beacon") {
+		const cx = Math.floor(view.width / 2);
+		const cy = Math.floor(view.height / 2);
+		if (view.grid[cy][cx] === 0) return { x: cx, y: cy };
+	}
+	if (view.mode === "vice" || view.mode === "fog") {
+		const cx = Math.floor(view.width / 2);
+		const cy = Math.floor(view.height / 2);
+		return { x: cx, y: cy };
+	}
+	void me;
+	return null;
 }
 
 function nestScore(view, x, y, me) {
@@ -79,7 +97,9 @@ function nestScore(view, x, y, me) {
 		}
 	}
 	const travel = manhattan(me, { x, y });
-	return lanes * 12 + cover * 3 - travel * 0.4 - Math.abs(range / Math.max(1, lanes) - 4);
+	const storm = view.stormInset || 0;
+	const inVice = x < storm || y < storm || x >= view.width - storm || y >= view.height - storm;
+	return lanes * 12 + cover * 3 - travel * 0.4 - Math.abs(range / Math.max(1, lanes) - 4) - (inVice ? 20 : 0);
 }
 
 function dirFromTo(from, to) {
@@ -93,5 +113,6 @@ function dirFromTo(from, to) {
 function faceOrtho(me, target) {
 	if (me.y === target.y) return target.x > me.x ? "E" : "W";
 	if (me.x === target.x) return target.y > me.y ? "S" : "N";
-	return undefined;
+	if (Math.abs(target.x - me.x) >= Math.abs(target.y - me.y)) return target.x > me.x ? "E" : "W";
+	return target.y > me.y ? "S" : "N";
 }

@@ -5,11 +5,11 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
-		<meta name="theme-color" content="#07090d" />
+		<meta name="theme-color" content="#05060b" />
 		<title>TankFlow · Glass Command</title>
 		<link
 			rel="icon"
-			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2307090d'/%3E%3Crect x='3' y='6' width='10' height='6' rx='1' fill='%237ec8ff'/%3E%3C/svg%3E"
+			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2305060b'/%3E%3Crect x='3' y='6' width='10' height='6' rx='1' fill='%23ff2d2d'/%3E%3C/svg%3E"
 		/>
 		<link rel="stylesheet" href="./styles.css" />
 	</head>
@@ -19,12 +19,16 @@
 				<div class="brand">
 					<strong>TANKFLOW</strong>
 					<h1>Glass Command</h1>
-					<p>Four decision systems, one seeded arena. Every choice is drawn on the board.</p>
+					<p>Asymmetric kits. Named algorithms. Four arenas. Call the winner before the vice closes.</p>
 				</div>
 				<div class="seedbox">
 					<label class="field">
 						Seed
 						<input id="seed" type="number" inputmode="numeric" value="42" />
+					</label>
+					<label class="field">
+						Mode
+						<select id="modes" aria-label="Arena mode"></select>
 					</label>
 					<button id="random" type="button">Random seed</button>
 					<button id="share" type="button">Copy link</button>
@@ -51,10 +55,15 @@
 				<button type="button" data-dir="S" aria-label="Move south">S</button>
 				<button type="button" class="fire" data-fire aria-label="Fire">Fire</button>
 			</div>
+			<div id="book" class="book">
+				<div id="odds" class="odds" aria-label="Call the winner"></div>
+			</div>
 			<footer class="deck">
 				<button class="primary" id="toggle" type="button">Pause</button>
 				<button id="step" type="button">Step</button>
 				<button id="restart" type="button">Rematch</button>
+				<button type="button" data-cheer>Cheer</button>
+				<button type="button" data-jam>Jam overlays</button>
 				<label class="field">
 					Speed
 					<select id="speed">

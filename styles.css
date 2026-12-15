@@ -1,14 +1,19 @@
 :root {
 	color-scheme: dark;
-	--bg: #07090d;
-	--panel: #10161e;
-	--ink: #e8eef5;
+	--bg: #05060b;
+	--panel: #10141c;
+	--ink: #f4f7fb;
 	--muted: #8b97a6;
-	--line: #223041;
-	--accent: #7ec8ff;
+	--line: #2a3344;
+	--accent: #ffc400;
+	--vex: #ff2d2d;
+	--mira: #00f5c8;
+	--rook: #ffc400;
+	--nox: #d24bff;
+	--you: #3db9ff;
 	--vvh: 100dvh;
-	--header-h: 4.5rem;
-	--chrome-h: 9rem;
+	--header-h: 6.5rem;
+	--chrome-h: 11rem;
 	--pad: max(8px, env(safe-area-inset-top));
 	font-family: "Segoe UI", system-ui, sans-serif;
 }
@@ -23,7 +28,10 @@ body {
 	width: 100%;
 	max-width: 100%;
 	overflow-x: clip;
-	background: radial-gradient(1200px 700px at 80% -10%, #152033 0%, var(--bg) 55%);
+	background:
+		radial-gradient(900px 520px at 12% -8%, rgba(255, 45, 45, 0.18), transparent 55%),
+		radial-gradient(900px 520px at 88% 0%, rgba(0, 245, 200, 0.14), transparent 50%),
+		var(--bg);
 	color: var(--ink);
 }
 
@@ -75,16 +83,27 @@ body {
 	margin: 0;
 	color: var(--muted);
 	font-size: 13px;
-	max-width: 46ch;
+	max-width: 52ch;
 }
 
 .seedbox {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 	gap: 8px;
 	align-items: end;
 	width: 100%;
 	min-width: 0;
+}
+
+.odds button {
+	flex: 1 1 72px;
+}
+
+.modes button.on,
+.odds button.on,
+.stick button.on {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 }
 
 label.field {
@@ -123,8 +142,8 @@ button {
 }
 
 button.primary {
-	background: #1a3348;
-	border-color: #3d6f94;
+	background: #3a2a00;
+	border-color: #ffc400;
 }
 
 button:active {
@@ -191,8 +210,8 @@ main {
 }
 
 .card.on {
-	border-color: var(--card, #7ec8ff);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card, #7ec8ff) 50%, transparent);
+	border-color: var(--card, #ffc400);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card, #ffc400) 50%, transparent);
 }
 
 .card header {
@@ -205,6 +224,7 @@ main {
 .card h2 {
 	margin: 0;
 	font-size: 15px;
+	color: var(--card, var(--ink));
 }
 
 .card .title {
@@ -212,7 +232,8 @@ main {
 	font-size: 11px;
 }
 
-.card .motto {
+.card .motto,
+.card .kit {
 	margin: 4px 0 8px;
 	color: var(--muted);
 	font-size: 12px;
@@ -227,12 +248,13 @@ main {
 
 .hp {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 4px;
 	margin-top: 8px;
 }
 
 .hp i {
-	width: 18px;
+	width: 14px;
 	height: 5px;
 	background: rgba(255, 255, 255, 0.12);
 	display: block;
@@ -254,9 +276,10 @@ main {
 	aspect-ratio: 1 / 1;
 	margin-inline: auto;
 	position: relative;
-	background: #070b10;
+	background: #05060b;
 	border-radius: 14px;
 	border: 1px solid var(--line);
+	box-shadow: 0 0 40px rgba(255, 196, 0, 0.08);
 }
 
 canvas {
@@ -367,7 +390,32 @@ canvas {
 .stick .fire {
 	grid-area: fire;
 	background: #3a1d1d;
-	border-color: #8a3a3a;
+	border-color: #ff2d2d;
+}
+
+.book {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: stretch;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: #0c1219;
+}
+
+.odds {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.odds button {
+	flex: 1 1 88px;
+	border-color: color-mix(in srgb, var(--card, var(--line)) 70%, var(--line));
+	color: var(--card, var(--ink));
 }
 
 .deck {
@@ -404,13 +452,24 @@ canvas {
 
 @media (max-width: 430px) {
 	.brand p,
-	.card .motto {
+	.card .motto,
+	.card .kit {
 		display: none;
 	}
 
 	.roster,
 	.feed {
-		max-height: min(36dvh, 280px);
+		max-height: min(28dvh, 220px);
+	}
+
+	.seedbox {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.odds button {
+		flex: 1 1 44px;
+		padding: 0 6px;
+		font-size: 11px;
 	}
 }
 
@@ -421,13 +480,20 @@ canvas {
 		flex-wrap: wrap;
 	}
 
-	input {
-		width: 110px;
+	input,
+	#modes {
+		width: 140px;
 	}
 }
 
 .app:has(#stick:not([hidden])) .slots {
 	display: none;
+}
+
+@media (max-width: 430px) {
+	.app:has(#stick:not([hidden])) .book {
+		display: none;
+	}
 }
 
 @media (min-width: 800px) and (min-height: 640px) {
@@ -470,5 +536,9 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
 	button:active {
 		transform: none;
+	}
+
+	.arena-frame {
+		box-shadow: none;
 	}
 }

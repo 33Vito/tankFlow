@@ -1,5 +1,7 @@
 import { CATALOG, DEFAULT_LOADOUT, instantiate } from "../bots/registry.js";
-import { createMatch, stepMatch } from "../sim/engine.js";
+import { createMatch, fingerprint, stepMatch } from "../sim/engine.js";
+import { MODE_IDS, MODES, parseMode } from "../sim/modes.js";
+import { cheer, getFx, ingestEvents, reduceMotionOn, resetFx, stepFx } from "./fx.js";
 import { drawArena, hitTank } from "./render.js";
 
 const keys = new Set();
@@ -18,17 +20,24 @@ const toggleEl = document.getElementById("toggle");
 const stickEl = document.getElementById("stick");
 const chromeEl = document.querySelector(".chrome");
 const headerEl = document.querySelector(".top");
+const modesEl = document.getElementById("modes");
+const bookEl = document.getElementById("book");
+const oddsEl = document.getElementById("odds");
 
 let loadout = parseLoadout(params.get("loadout"));
 let seed = Number(params.get("seed") || seedInput.value || 42) || 42;
+let mode = parseMode(params.get("mode"), seed).id;
+let callId = params.get("call") || "";
+let jamTick = Number(params.get("jam") || 0) || 0;
 seedInput.value = String(seed);
 
-let match = boot(seed, loadout);
+let match = boot(seed, loadout, mode, jamTick);
 let playing = true;
 let selectedId = match.state.tanks[0]?.id || null;
 let layout = { cell: 32, ox: 0, oy: 0 };
 let acc = 0;
 let last = performance.now();
+window.__matchFingerprint = fingerprint(match.state);
 
 function parseLoadout(raw) {
 	if (!raw) return DEFAULT_LOADOUT.slice();
@@ -48,9 +57,9 @@ function getCommand() {
 	return { move, fire: stickFire || keys.has(" ") || keys.has("Spacebar") };
 }
 
-function boot(nextSeed, nextLoadout) {
+function boot(nextSeed, nextLoadout, nextMode, nextJam) {
 	const bots = instantiate(nextLoadout, { seed: nextSeed, getCommand });
-	return createMatch({ seed: nextSeed, bots });
+	return createMatch({ seed: nextSeed, bots, mode: nextMode, jamTick: nextJam });
 }
 
 function dpr() {
@@ -77,23 +86,49 @@ function resize() {
 	if (canvas.height !== h) canvas.height = h;
 }
 
-function paint() {
+function liveOdds() {
+	const living = match.state.tanks.filter((t) => t.alive);
+	const weight = match.state.tanks.map((t) => {
+		const w = t.alive ? t.hp * 2 + t.score + t.kills * 3 + 1 : 0.15;
+		return { id: t.id, name: t.name, color: t.color, w, alive: t.alive };
+	});
+	const sum = weight.reduce((a, b) => a + b.w, 0) || 1;
+	return weight.map((row) => ({
+		...row,
+		pct: row.w / sum,
+		odds: row.alive ? Math.max(1.1, (sum / Math.max(row.w, 0.15)).toFixed(2)) : "OUT",
+	}));
+}
+
+function paint(now = performance.now()) {
 	layout = drawArena(canvas, match.state, {
 		selectedId,
 		dpr: dpr(),
+		now,
+		callId,
 	});
 	renderRoster();
 	renderFeed();
+	renderBook();
 	const lastEvent = match.events[match.events.length - 1];
 	calloutEl.textContent = lastEvent ? lastEvent.text : "";
 	const winner = match.state.tanks.find((t) => t.id === match.state.winnerId);
+	const called = winner && callId && winner.id === callId;
 	if (match.state.phase === "over") {
 		playing = false;
 		toggleEl.textContent = "Rematch";
-		statusEl.textContent = `seed ${match.state.seed} · tick ${match.state.tick} · ${winner ? winner.name + " wins" : "draw"}`;
+		statusEl.textContent = `seed ${match.state.seed} · ${match.state.mode} · tick ${match.state.tick} · ${winner ? winner.name + " wins" : "draw"}${called ? " · you called it" : ""}`;
 	} else {
-		statusEl.textContent = `seed ${match.state.seed} · tick ${match.state.tick}`;
+		statusEl.textContent = `seed ${match.state.seed} · ${match.state.mode} · tick ${match.state.tick}`;
 	}
+	window.__matchFingerprint = fingerprint(match.state);
+}
+
+function renderModes() {
+	modesEl.innerHTML = MODE_IDS.map((id) => {
+		const m = MODES[id];
+		return `<option value="${id}" ${id === mode ? "selected" : ""} title="${m.blurb}">${m.title}</option>`;
+	}).join("");
 }
 
 function renderSlots() {
@@ -110,7 +145,7 @@ function renderSlots() {
 }
 
 function rosterKey() {
-	return `${match.state.seed}:${loadout.join(",")}:${match.state.tanks.map((t) => t.id).join(",")}`;
+	return `${match.state.seed}:${mode}:${loadout.join(",")}:${match.state.tanks.map((t) => t.id).join(",")}`;
 }
 
 function renderRoster() {
@@ -124,8 +159,9 @@ function renderRoster() {
 					<span class="title"></span>
 				</header>
 				<p class="motto"></p>
+				<p class="kit"></p>
 				<p class="intent"></p>
-				<div class="hp"><i></i><i></i><i></i></div>
+				<div class="hp"></div>
 			</article>`;
 			})
 			.join("");
@@ -134,6 +170,8 @@ function renderRoster() {
 			card.querySelector("h2").textContent = t.name;
 			card.querySelector(".title").textContent = t.title;
 			card.querySelector(".motto").textContent = t.motto;
+			card.querySelector(".kit").textContent = `${t.kit.weapon} · hull ${t.kit.scale.toFixed(2)} · hp ${t.maxHp}`;
+			card.querySelector(".hp").innerHTML = Array.from({ length: t.maxHp }, () => "<i></i>").join("");
 		}
 	}
 	for (const t of match.state.tanks) {
@@ -141,7 +179,7 @@ function renderRoster() {
 		card.classList.toggle("on", t.id === selectedId);
 		card.querySelector(".intent").textContent = t.alive
 			? `${t.intent.label}. ${t.intent.reason}`
-			: `down. ${t.kills} kills`;
+			: `down. ${t.kills} kills · score ${t.score}`;
 		card.querySelectorAll(".hp i").forEach((pip, n) => {
 			pip.classList.toggle("on", n < t.hp);
 		});
@@ -149,9 +187,19 @@ function renderRoster() {
 }
 
 function renderFeed() {
-	const rows = match.events.slice(-18).reverse();
+	const rows = match.events.filter((e) => e.type !== "intent" || e.tick % 6 === 0).slice(-18).reverse();
 	feedEl.innerHTML = rows
 		.map((e) => `<li><span class="tick">${e.tick}</span>${escapeHtml(e.text)}</li>`)
+		.join("");
+}
+
+function renderBook() {
+	const rows = liveOdds();
+	oddsEl.innerHTML = rows
+		.map(
+			(row) =>
+				`<button type="button" data-call="${row.id}" class="${callId === row.id ? "on" : ""}" style="--card:${row.color}">${row.name} ${row.odds === "OUT" ? "OUT" : `${row.odds}x`}</button>`,
+		)
 		.join("");
 }
 
@@ -162,15 +210,19 @@ function escapeHtml(text) {
 		.replaceAll(">", "&gt;");
 }
 
-function restart(nextSeed = seed, nextLoadout = loadout) {
+function restart(nextSeed = seed, nextLoadout = loadout, nextMode = mode, nextJam = jamTick) {
 	seed = nextSeed >>> 0;
 	loadout = nextLoadout.slice();
+	mode = parseMode(nextMode, seed).id;
+	jamTick = Number(nextJam) | 0;
 	seedInput.value = String(seed);
-	match = boot(seed, loadout);
+	resetFx();
+	match = boot(seed, loadout, mode, jamTick);
 	selectedId = match.state.tanks[0]?.id || null;
 	playing = true;
 	toggleEl.textContent = "Pause";
 	renderSlots();
+	renderModes();
 	writeUrl();
 }
 
@@ -178,21 +230,30 @@ function writeUrl() {
 	const next = new URL(location.href);
 	next.searchParams.set("seed", String(seed));
 	next.searchParams.set("loadout", loadout.join(","));
+	next.searchParams.set("mode", mode);
+	if (callId) next.searchParams.set("call", callId);
+	else next.searchParams.delete("call");
+	if (jamTick) next.searchParams.set("jam", String(jamTick));
+	else next.searchParams.delete("jam");
 	history.replaceState(null, "", next);
 }
 
 function tick(now) {
 	const dt = Math.min(48, now - last);
 	last = now;
-	const ms = 95 / Number(speedEl.value || 1);
+	const fx = getFx(now);
+	const slow = fx.slow && !reduceMotionOn() ? 0.28 : 1;
+	const ms = 95 / (Number(speedEl.value || 1) * slow);
+	stepFx(dt, reduceMotionOn());
 	if (playing && match.state.phase === "running") {
 		acc += dt;
 		while (acc >= ms && match.state.phase === "running") {
 			acc -= ms;
-			stepMatch(match);
+			const produced = stepMatch(match);
+			ingestEvents(produced, match.state, now, reduceMotionOn());
 		}
 	}
-	paint();
+	paint(now);
 	requestAnimationFrame(tick);
 }
 
@@ -206,8 +267,34 @@ slotsEl.addEventListener("change", (ev) => {
 	if (!select) return;
 	const slot = Number(select.getAttribute("data-slot"));
 	loadout[slot] = select.value;
-	restart(seed, loadout);
+	restart(seed, loadout, mode, jamTick);
 });
+
+modesEl.addEventListener("change", () => {
+	restart(seed, loadout, modesEl.value, jamTick);
+});
+
+function onBookClick(ev) {
+	const callBtn = ev.target.closest("[data-call]");
+	if (callBtn) {
+		callId = callBtn.getAttribute("data-call");
+		writeUrl();
+		paint();
+		return;
+	}
+	if (ev.target.closest("[data-cheer]")) {
+		cheer(match.state, performance.now(), reduceMotionOn());
+		return;
+	}
+	if (ev.target.closest("[data-jam]")) {
+		jamTick = match.state.tick + 1;
+		match.state.jamTick = jamTick;
+		writeUrl();
+	}
+}
+
+bookEl.addEventListener("click", onBookClick);
+chromeEl.addEventListener("click", onBookClick);
 
 canvas.addEventListener("click", (ev) => {
 	selectedId = hitTank(match.state, canvas, ev.clientX, ev.clientY, layout) || selectedId;
@@ -216,7 +303,7 @@ canvas.addEventListener("click", (ev) => {
 
 toggleEl.addEventListener("click", () => {
 	if (match.state.phase === "over") {
-		restart(seed, loadout);
+		restart(seed, loadout, mode, jamTick);
 		return;
 	}
 	playing = !playing;
@@ -226,13 +313,16 @@ toggleEl.addEventListener("click", () => {
 document.getElementById("step").addEventListener("click", () => {
 	playing = false;
 	toggleEl.textContent = "Play";
-	if (match.state.phase === "running") stepMatch(match);
+	if (match.state.phase === "running") {
+		const produced = stepMatch(match);
+		ingestEvents(produced, match.state, performance.now(), reduceMotionOn());
+	}
 	paint();
 });
 
-document.getElementById("restart").addEventListener("click", () => restart(seed, loadout));
+document.getElementById("restart").addEventListener("click", () => restart(seed, loadout, mode, jamTick));
 document.getElementById("random").addEventListener("click", () => {
-	restart((Math.random() * 0xffffffff) >>> 0, loadout);
+	restart((Math.random() * 0xffffffff) >>> 0, loadout, mode, jamTick);
 });
 document.getElementById("share").addEventListener("click", async () => {
 	writeUrl();
@@ -244,7 +334,7 @@ document.getElementById("share").addEventListener("click", async () => {
 	}
 });
 seedInput.addEventListener("change", () => {
-	restart(Number(seedInput.value) || 1, loadout);
+	restart(Number(seedInput.value) || 1, loadout, mode, jamTick);
 });
 
 window.addEventListener("keydown", (ev) => {
@@ -292,5 +382,6 @@ stickEl.addEventListener("pointerup", releaseStick);
 stickEl.addEventListener("pointercancel", releaseStick);
 
 renderSlots();
+renderModes();
 resize();
 requestAnimationFrame(tick);

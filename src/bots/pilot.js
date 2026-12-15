@@ -8,9 +8,9 @@ export function createPilot({ getCommand }) {
 	return {
 		id: "pilot",
 		name: "YOU",
-		title: "Pilot",
-		motto: "On-screen stick or WASD. Fire shoots.",
-		color: "#7ec8ff",
+		title: "Seeker pilot",
+		motto: "On-screen stick. Fire looses a homing round.",
+		color: "#3db9ff",
 		step(view) {
 			const cmd = getCommand ? getCommand() : { move: "stay", fire: false };
 			const move = cmd && DIRS[cmd.move] ? cmd.move : "stay";
@@ -19,9 +19,9 @@ export function createPilot({ getCommand }) {
 				move,
 				fire,
 				intent: {
-					label: fire ? "manual shot" : move === "stay" ? "stick still" : `stick ${move}`,
-					reason: "human on the stick",
-					aimId: null,
+					label: fire ? "seeker" : move === "stay" ? "stick still" : `stick ${move}`,
+					reason: "human on the stick, homing ammo",
+					aimId: view.enemies[0] ? view.enemies[0].id : null,
 					path: [],
 				},
 			};

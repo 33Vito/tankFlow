@@ -4,16 +4,24 @@ export function createBaiter() {
 	return {
 		id: "baiter",
 		name: "ROOK",
-		title: "Kite",
-		motto: "Range is a weapon.",
-		color: "#ffd23c",
+		title: "Trap kite",
+		motto: "Ricochet on the move. Mine on the pause.",
+		color: "#ffc400",
 		step(view) {
 			const me = view.self;
 			if (view.enemies.length === 0) {
+				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+				const occupied = new Set();
+				const atCore = me.x === core.x && me.y === core.y;
 				return {
-					move: "stay",
-					fire: false,
-					intent: { label: "quiet", reason: "no one to kite", aimId: null, path: [] },
+					move: atCore ? "stay" : stepToward(view.grid, me, core, occupied),
+					fire: true,
+					intent: {
+						label: atCore ? "seed" : "mine path",
+						reason: atCore ? "empty field, plant a mine" : "walk the middle and seed the trail",
+						aimId: null,
+						path: [me, core],
+					},
 				};
 			}
 			const target = [...view.enemies].sort(
@@ -22,40 +30,62 @@ export function createBaiter() {
 			const dist = manhattan(me, target);
 			const occupied = new Set(view.enemies.map((e) => `${e.x},${e.y}`));
 			const incoming = incomingLane(view, me);
-			const los = lineOfSight(view.grid, me.x, me.y, target.x, target.y) && (me.x === target.x || me.y === target.y);
+			const los =
+				lineOfSight(view.grid, me.x, me.y, target.x, target.y) &&
+				(me.x === target.x || me.y === target.y);
 			const face = los ? faceOrtho(me, target) : faceToward(me, target) || me.dir;
 
 			let move = "stay";
 			let label = `range ${dist}`;
 			let reason = `hold mid-range on ${target.name}`;
+			let fire = Boolean(los);
 
 			if (incoming) {
 				move = sidestep(view, me, incoming, occupied);
 				label = "break lane";
-				reason = `bullet on the ${incoming} line, step off`;
-			} else if (dist <= 2) {
-				move = retreat(view, me, target, occupied);
-				label = "back off";
-				reason = `${target.name} is inside two cells`;
-			} else if (dist >= (view.tick > 140 ? 3 : 6)) {
+				reason = `bullet on the ${incoming} line, bank a ricochet`;
+				fire = true;
+			} else if (dist <= 3 && view.mode !== "vice") {
+				move = "stay";
+				fire = true;
+				label = "mine";
+				reason = `${target.name} is inside two cells, plant and dare`;
+			} else if (view.mode === "beacon" && dist > 4) {
+				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+				move = stepToward(view.grid, me, core, occupied);
+				label = "contest";
+				reason = "beacon is open, kite through the core";
+				fire = los;
+			} else if (view.mode === "vice") {
+				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+				move = stepToward(view.grid, me, core, occupied);
+				label = "flee storm";
+				reason = "the vice is moving, bank shots toward the core";
+				fire = true;
+			} else if (dist >= (view.tick > 120 ? 3 : 6)) {
 				move = stepToward(view.grid, me, target, occupied);
 				label = `close ${target.name}`;
-				reason = view.tick > 140 ? "clock is on, walk in" : "too far to trade, walk in";
+				reason = "too far, walk in and bounce";
+				fire = los;
 			} else {
 				move = strafe(view, me, target, occupied);
 				label = "strafe";
-				reason = `keep ${dist} on ${target.name} and stay mobile`;
+				reason = `keep ${dist} on ${target.name}, ricochet while moving`;
+				fire = true;
 			}
 
 			return {
 				move,
 				face,
-				fire: Boolean(los),
+				fire,
 				intent: {
 					label,
 					reason,
 					aimId: target.id,
-					path: [{ x: me.x, y: me.y }, { x: target.x, y: target.y }],
+					path: [
+						{ x: me.x, y: me.y },
+						{ x: target.x, y: target.y },
+					],
 				},
 			};
 		},
@@ -74,16 +104,6 @@ function incomingLane(view, me) {
 		}
 	}
 	return null;
-}
-
-function retreat(view, me, target, occupied) {
-	const dx = Math.sign(me.x - target.x) || 0;
-	const dy = Math.sign(me.y - target.y) || 0;
-	const order = [];
-	if (dx) order.push(dx > 0 ? "E" : "W");
-	if (dy) order.push(dy > 0 ? "S" : "N");
-	for (const dir of DIR_LIST) if (!order.includes(dir)) order.push(dir);
-	return firstOpen(view, me, order, occupied);
 }
 
 function strafe(view, me, target, occupied) {
@@ -109,3 +129,5 @@ function faceOrtho(me, target) {
 	if (me.x === target.x) return target.y > me.y ? "S" : "N";
 	return undefined;
 }
+
+void DIR_LIST;

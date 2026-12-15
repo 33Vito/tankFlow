@@ -9,17 +9,19 @@ function arg(name, fallback) {
 }
 
 const seed = Number(arg("--seed", "42"));
+const mode = arg("--mode", "shatter");
 const loadout = String(arg("--loadout", DEFAULT_LOADOUT.join(",")))
 	.split(",")
 	.map((s) => s.trim())
 	.filter(Boolean);
 
 const bots = instantiate(loadout, { seed });
-const match = createMatch({ seed, bots });
+const match = createMatch({ seed, bots, mode });
 const result = runToEnd(match);
 
 const lines = [];
 lines.push(`seed ${result.seed}`);
+lines.push(`mode ${result.mode}`);
 lines.push(`ticks ${result.ticks}`);
 lines.push(`winner ${result.winnerName || "none"}`);
 lines.push(`fingerprint ${result.fingerprint}`);

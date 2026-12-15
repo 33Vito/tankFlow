@@ -11,22 +11,34 @@
  * @property {number} y
  * @property {Dir} dir
  * @property {number} hp
+ * @property {number} maxHp
  * @property {number} cooldown
+ * @property {number} score
+ * @property {number} scrambled
+ * @property {number} overcharge
+ * @property {string} ammo
+ * @property {number} scale
+ * @property {string} weapon
  *
  * @typedef {object} PublicBullet
  * @property {string} ownerId
  * @property {number} x
  * @property {number} y
  * @property {Dir} dir
+ * @property {string} [kind]
  *
  * @typedef {object} BotView
  * @property {PublicTank} self
  * @property {PublicTank[]} enemies
  * @property {PublicBullet[]} bullets
+ * @property {{x:number,y:number,ownerId:string}[]} mines
+ * @property {{x:number,y:number}[]} crates
  * @property {number[][]} grid
  * @property {number} width
  * @property {number} height
  * @property {number} tick
+ * @property {string} mode
+ * @property {number} stormInset
  * @property {() => number} rng  0..1 exclusive, private to this bot
  *
  * @typedef {object} BotIntent
@@ -49,7 +61,7 @@
  * @property {string} color
  * @property {(view: BotView) => BotAction} step
  *
- * @typedef {(opts: { seed: number, slot: number, rng: () => number }) => Bot} BotFactory
+ * @typedef {(opts: { seed: number, slot: number, rng: () => number, getCommand?: Function }) => Bot} BotFactory
  */
 
 export {};
