@@ -3,6 +3,8 @@ import { createMatch, stepMatch } from "../sim/engine.js";
 import { drawArena, hitTank } from "./render.js";
 
 const keys = new Set();
+const stickMove = new Set();
+let stickFire = false;
 const params = new URLSearchParams(location.search);
 const seedInput = document.getElementById("seed");
 const rosterEl = document.getElementById("roster");
@@ -13,6 +15,9 @@ const canvas = document.getElementById("arena");
 const speedEl = document.getElementById("speed");
 const slotsEl = document.getElementById("slots");
 const toggleEl = document.getElementById("toggle");
+const stickEl = document.getElementById("stick");
+const chromeEl = document.querySelector(".chrome");
+const headerEl = document.querySelector(".top");
 
 let loadout = parseLoadout(params.get("loadout"));
 let seed = Number(params.get("seed") || seedInput.value || 42) || 42;
@@ -36,11 +41,11 @@ function parseLoadout(raw) {
 
 function getCommand() {
 	let move = "stay";
-	if (keys.has("ArrowUp") || keys.has("w") || keys.has("W")) move = "N";
-	else if (keys.has("ArrowRight") || keys.has("d") || keys.has("D")) move = "E";
-	else if (keys.has("ArrowDown") || keys.has("s") || keys.has("S")) move = "S";
-	else if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A")) move = "W";
-	return { move, fire: keys.has(" ") || keys.has("Spacebar") };
+	if (stickMove.has("N") || keys.has("ArrowUp") || keys.has("w") || keys.has("W")) move = "N";
+	else if (stickMove.has("E") || keys.has("ArrowRight") || keys.has("d") || keys.has("D")) move = "E";
+	else if (stickMove.has("S") || keys.has("ArrowDown") || keys.has("s") || keys.has("S")) move = "S";
+	else if (stickMove.has("W") || keys.has("ArrowLeft") || keys.has("a") || keys.has("A")) move = "W";
+	return { move, fire: stickFire || keys.has(" ") || keys.has("Spacebar") };
 }
 
 function boot(nextSeed, nextLoadout) {
@@ -48,17 +53,34 @@ function boot(nextSeed, nextLoadout) {
 	return createMatch({ seed: nextSeed, bots });
 }
 
+function dpr() {
+	const raw = window.devicePixelRatio || 1;
+	return Math.min(Math.max(raw, 1), 3);
+}
+
+function syncViewportVar() {
+	const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+	const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+	const chromeH = chromeEl ? chromeEl.getBoundingClientRect().height : 0;
+	document.documentElement.style.setProperty("--vvh", `${Math.round(h)}px`);
+	document.documentElement.style.setProperty("--header-h", `${Math.round(headerH)}px`);
+	document.documentElement.style.setProperty("--chrome-h", `${Math.max(72, Math.round(chromeH))}px`);
+}
+
 function resize() {
-	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	syncViewportVar();
+	const scale = dpr();
 	const box = canvas.getBoundingClientRect();
-	canvas.width = Math.max(320, Math.floor(box.width * dpr));
-	canvas.height = Math.max(320, Math.floor(box.width * dpr));
+	const w = Math.max(160, Math.round(box.width * scale));
+	const h = Math.max(160, Math.round(box.height * scale));
+	if (canvas.width !== w) canvas.width = w;
+	if (canvas.height !== h) canvas.height = h;
 }
 
 function paint() {
 	layout = drawArena(canvas, match.state, {
 		selectedId,
-		dpr: Math.min(window.devicePixelRatio || 1, 2),
+		dpr: dpr(),
 	});
 	renderRoster();
 	renderFeed();
@@ -83,6 +105,8 @@ function renderSlots() {
 			return `<label class="field">Slot ${i + 1}<select data-slot="${i}">${options}</select></label>`;
 		})
 		.join("");
+	stickEl.hidden = !loadout.includes("pilot");
+	resize();
 }
 
 function rosterKey() {
@@ -228,10 +252,44 @@ window.addEventListener("keydown", (ev) => {
 	if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(ev.key)) ev.preventDefault();
 });
 window.addEventListener("keyup", (ev) => keys.delete(ev.key));
-window.addEventListener("resize", () => {
+
+function onViewportChange() {
 	resize();
 	paint();
+}
+
+window.addEventListener("resize", onViewportChange);
+window.addEventListener("orientationchange", onViewportChange);
+if (window.visualViewport) {
+	window.visualViewport.addEventListener("resize", onViewportChange);
+}
+
+stickEl.addEventListener("pointerdown", (ev) => {
+	const btn = ev.target.closest("[data-dir], [data-fire]");
+	if (!btn) return;
+	ev.preventDefault();
+	if (ev.pointerId != null) {
+		try {
+			btn.setPointerCapture(ev.pointerId);
+		} catch {
+			/* synthetic events have no active pointer */
+		}
+	}
+	if (btn.dataset.dir) stickMove.add(btn.dataset.dir);
+	if (btn.hasAttribute("data-fire")) stickFire = true;
+	btn.classList.add("on");
 });
+
+function releaseStick(ev) {
+	const btn = ev.target.closest("[data-dir], [data-fire]");
+	if (!btn) return;
+	if (btn.dataset.dir) stickMove.delete(btn.dataset.dir);
+	if (btn.hasAttribute("data-fire")) stickFire = false;
+	btn.classList.remove("on");
+}
+
+stickEl.addEventListener("pointerup", releaseStick);
+stickEl.addEventListener("pointercancel", releaseStick);
 
 renderSlots();
 resize();

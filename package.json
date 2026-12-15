@@ -5,6 +5,7 @@
 	"scripts": {
 		"start": "python3 -m http.server 4173",
 		"test": "node --test tests/*.test.js",
-		"match": "node scripts/run-match.mjs"
+		"match": "node scripts/run-match.mjs",
+		"foldable": "node scripts/foldable-check.mjs"
 	}
 }

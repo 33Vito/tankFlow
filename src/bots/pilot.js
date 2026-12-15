@@ -9,7 +9,7 @@ export function createPilot({ getCommand }) {
 		id: "pilot",
 		name: "YOU",
 		title: "Pilot",
-		motto: "WASD or arrows. Space fires.",
+		motto: "On-screen stick or WASD. Fire shoots.",
 		color: "#7ec8ff",
 		step(view) {
 			const cmd = getCommand ? getCommand() : { move: "stay", fire: false };

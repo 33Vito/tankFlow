@@ -12,7 +12,7 @@ Serve the repo root. ES modules do not load from `file://`.
 python3 -m http.server 4173
 ```
 
-Open `http://localhost:4173/?seed=42`. The layout stacks on a phone. Safari on iPhone is a target. Use WASD or arrows and Space if a slot is set to `pilot`.
+Open `http://localhost:4173/?seed=42`. The layout stacks on a phone and refits when a foldable screen opens or rotates. Set a slot to `pilot` for the on-screen stick, or use WASD and Space.
 
 ## Run a match without a browser
 
@@ -22,6 +22,8 @@ npm run match -- --seed 42
 ```
 
 `npm test` replays seed 42 twice and checks that the fingerprint and event hash match. It also runs a corridor fixture where a facing shooter kills a still tank.
+
+`scripts/foldable-check.mjs` drives Android Chrome emulation through cover and inner foldable sizes, including a live resize that must not reset the match. It needs Chrome and `puppeteer-core`.
 
 The same seed and loadout always produce the same fingerprint.
 

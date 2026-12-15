@@ -33,7 +33,9 @@
 			<main>
 				<section class="panel roster" id="roster" aria-label="Competitors"></section>
 				<section class="stage">
-					<canvas id="arena" width="640" height="640" aria-label="Arena"></canvas>
+					<div class="arena-frame">
+						<canvas id="arena" width="640" height="640" aria-label="Arena"></canvas>
+					</div>
 					<p class="callout" id="callout">Deploying.</p>
 				</section>
 				<section class="panel feed" aria-label="Decision feed">
@@ -41,6 +43,14 @@
 					<ol id="feed"></ol>
 				</section>
 			</main>
+			<div class="chrome">
+			<div id="stick" class="stick" hidden>
+				<button type="button" data-dir="N" aria-label="Move north">N</button>
+				<button type="button" data-dir="W" aria-label="Move west">W</button>
+				<button type="button" data-dir="E" aria-label="Move east">E</button>
+				<button type="button" data-dir="S" aria-label="Move south">S</button>
+				<button type="button" class="fire" data-fire aria-label="Fire">Fire</button>
+			</div>
 			<footer class="deck">
 				<button class="primary" id="toggle" type="button">Pause</button>
 				<button id="step" type="button">Step</button>
@@ -57,6 +67,7 @@
 				<div id="slots" class="slots"></div>
 				<div class="grow" id="status">seed 42</div>
 			</footer>
+			</div>
 		</div>
 		<script type="module" src="./src/ui/app.js"></script>
 	</body>

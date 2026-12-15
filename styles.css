@@ -6,6 +6,10 @@
 	--muted: #8b97a6;
 	--line: #223041;
 	--accent: #7ec8ff;
+	--vvh: 100dvh;
+	--header-h: 4.5rem;
+	--chrome-h: 9rem;
+	--pad: max(8px, env(safe-area-inset-top));
 	font-family: "Segoe UI", system-ui, sans-serif;
 }
 
@@ -16,30 +20,35 @@
 html,
 body {
 	margin: 0;
-	min-height: 100%;
+	width: 100%;
+	max-width: 100%;
+	overflow-x: clip;
 	background: radial-gradient(1200px 700px at 80% -10%, #152033 0%, var(--bg) 55%);
 	color: var(--ink);
 }
 
 body {
 	min-height: 100dvh;
-	padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+	padding: var(--pad) 8px max(8px, env(safe-area-inset-bottom));
+	touch-action: manipulation;
 }
 
 .app {
+	width: 100%;
 	max-width: 1280px;
 	margin: 0 auto;
-	display: grid;
-	grid-template-rows: auto 1fr auto;
-	gap: 12px;
-	min-height: calc(100dvh - 24px);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding-bottom: var(--chrome-h);
 }
 
 .top {
 	display: flex;
 	justify-content: space-between;
 	align-items: flex-end;
-	gap: 12px;
+	gap: 8px;
 	flex-wrap: wrap;
 }
 
@@ -47,17 +56,18 @@ body {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+	min-width: 0;
 }
 
 .brand strong {
 	letter-spacing: 0.28em;
-	font-size: 13px;
+	font-size: 11px;
 	color: var(--accent);
 }
 
 .brand h1 {
 	margin: 0;
-	font-size: clamp(22px, 4vw, 34px);
+	font-size: clamp(18px, 5vw, 34px);
 	letter-spacing: 0.04em;
 }
 
@@ -69,10 +79,12 @@ body {
 }
 
 .seedbox {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	gap: 8px;
-	align-items: center;
+	align-items: end;
+	width: 100%;
+	min-width: 0;
 }
 
 label.field {
@@ -83,6 +95,7 @@ label.field {
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--muted);
+	min-width: 0;
 }
 
 input,
@@ -94,11 +107,15 @@ button {
 	border: 1px solid var(--line);
 	border-radius: 8px;
 	min-height: 44px;
+	min-width: 44px;
 	padding: 0 12px;
 }
 
-input {
-	width: 110px;
+input,
+select {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
 }
 
 button {
@@ -116,17 +133,36 @@ button:active {
 
 main {
 	display: grid;
-	grid-template-columns: minmax(210px, 260px) minmax(280px, 1fr) minmax(220px, 280px);
-	gap: 12px;
-	align-items: stretch;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas:
+		"stage"
+		"roster"
+		"feed";
+	gap: 8px;
+	align-items: start;
+	min-width: 0;
+}
+
+.roster {
+	grid-area: roster;
+}
+
+.stage {
+	grid-area: stage;
+	min-width: 0;
+}
+
+.feed {
+	grid-area: feed;
+	min-width: 0;
 }
 
 .panel {
 	background: color-mix(in srgb, var(--panel) 88%, transparent);
 	border: 1px solid var(--line);
 	border-radius: 14px;
-	padding: 12px;
-	backdrop-filter: blur(10px);
+	padding: 10px;
+	min-width: 0;
 }
 
 .roster,
@@ -135,7 +171,13 @@ main {
 	flex-direction: column;
 	gap: 8px;
 	overflow: auto;
-	max-height: min(72dvh, 760px);
+	max-height: min(42dvh, 420px);
+}
+
+.roster {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	min-height: 8rem;
 }
 
 .card {
@@ -144,6 +186,8 @@ main {
 	padding: 10px;
 	background: #0c1219;
 	cursor: pointer;
+	min-width: 0;
+	min-height: 44px;
 }
 
 .card.on {
@@ -160,12 +204,12 @@ main {
 
 .card h2 {
 	margin: 0;
-	font-size: 16px;
+	font-size: 15px;
 }
 
 .card .title {
 	color: var(--muted);
-	font-size: 12px;
+	font-size: 11px;
 }
 
 .card .motto {
@@ -178,6 +222,7 @@ main {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	font-size: 12px;
 	line-height: 1.35;
+	overflow-wrap: anywhere;
 }
 
 .hp {
@@ -200,28 +245,36 @@ main {
 .stage {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	min-width: 0;
+	gap: 6px;
 }
 
-canvas {
-	width: 100%;
-	height: auto;
-	aspect-ratio: 1;
-	max-height: min(72dvh, 680px);
+.arena-frame {
+	width: min(100%, calc(var(--vvh) - var(--header-h) - var(--chrome-h) - 12px));
+	max-width: 100%;
+	aspect-ratio: 1 / 1;
+	margin-inline: auto;
+	position: relative;
 	background: #070b10;
 	border-radius: 14px;
 	border: 1px solid var(--line);
-	touch-action: manipulation;
+}
+
+canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
 	display: block;
+	touch-action: manipulation;
 }
 
 .callout {
 	margin: 0;
-	min-height: 40px;
+	min-height: 24px;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 13px;
+	font-size: 12px;
 	color: var(--accent);
+	overflow-wrap: anywhere;
 }
 
 .feed h2 {
@@ -247,6 +300,7 @@ canvas {
 	border-bottom: 1px solid #1a2430;
 	padding-bottom: 6px;
 	color: #c5d0db;
+	overflow-wrap: anywhere;
 }
 
 .feed .tick {
@@ -254,51 +308,162 @@ canvas {
 	margin-right: 6px;
 }
 
-.deck {
+.chrome {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 4;
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
 	gap: 8px;
-	align-items: center;
+	background: color-mix(in srgb, var(--bg) 94%, transparent);
+	padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+	border-top: 1px solid var(--line);
+}
+
+.stick {
+	display: grid;
+	grid-template-columns: 44px 44px 44px minmax(44px, 1fr);
+	grid-template-areas:
+		". n . fire"
+		"w . e fire"
+		". s . fire";
+	gap: 8px;
+	align-items: stretch;
 	padding: 8px;
 	border: 1px solid var(--line);
 	border-radius: 14px;
 	background: #0c1219;
+	max-width: 280px;
 }
 
-.slots {
+.stick[hidden] {
+	display: none;
+}
+
+.stick button {
+	margin: 0;
+	padding: 0;
+	touch-action: none;
+}
+
+.stick button[data-dir="N"] {
+	grid-area: n;
+}
+
+.stick button[data-dir="W"] {
+	grid-area: w;
+}
+
+.stick button[data-dir="E"] {
+	grid-area: e;
+}
+
+.stick button[data-dir="S"] {
+	grid-area: s;
+}
+
+.stick .fire {
+	grid-area: fire;
+	background: #3a1d1d;
+	border-color: #8a3a3a;
+}
+
+.deck {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+	align-items: end;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: #0c1219;
+	min-width: 0;
 }
 
-.slots label {
-	min-width: 120px;
+.deck > button {
+	flex: 1 1 88px;
+}
+
+.slots {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
 }
 
 .deck .grow {
-	flex: 1;
+	flex: 1 1 100%;
 	color: var(--muted);
 	font-size: 12px;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	overflow-wrap: anywhere;
 }
 
-@media (max-width: 900px) {
-	main {
-		grid-template-columns: 1fr;
+@media (max-width: 430px) {
+	.brand p,
+	.card .motto {
+		display: none;
 	}
 
 	.roster,
 	.feed {
-		max-height: none;
+		max-height: min(36dvh, 280px);
+	}
+}
+
+@media (min-width: 640px) {
+	.seedbox {
+		width: auto;
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	input {
+		width: 110px;
+	}
+}
+
+.app:has(#stick:not([hidden])) .slots {
+	display: none;
+}
+
+@media (min-width: 800px) and (min-height: 640px) {
+	.app {
+		gap: 12px;
+	}
+
+	.chrome {
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(1280px, 100%);
+	}
+
+	main {
+		grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(180px, 260px);
+		grid-template-areas: "roster stage feed";
 	}
 
 	.roster {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
+		display: flex;
+		flex-direction: column;
+		max-height: min(72dvh, 760px);
 	}
 
-	canvas {
-		max-height: min(86vw, 520px);
+	.feed {
+		max-height: min(72dvh, 760px);
+	}
+
+	.arena-frame {
+		width: min(100%, 70dvh);
+	}
+
+	.slots {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		width: auto;
+		flex: 1 1 280px;
 	}
 }
 
