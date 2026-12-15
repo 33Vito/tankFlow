@@ -2856,17 +2856,17 @@ body {
       max(6px, env(safe-area-inset-right))
       max(20px, env(safe-area-inset-bottom))
       max(6px, env(safe-area-inset-left));
-    gap: 8px;
+    gap: 6px;
   }
 
   .topbar {
-    padding: 8px;
+    padding: 6px 8px;
     gap: 6px;
     border-radius: var(--radius-md);
   }
 
   .topbar-primary {
-    gap: 6px;
+    gap: 5px;
   }
 
   .brand {
@@ -2915,6 +2915,7 @@ body {
   .nav-tabs {
     order: 3;
     width: 100%;
+    padding: 2px;
     justify-content: space-between;
   }
 
@@ -2925,6 +2926,15 @@ body {
     font-size: 12px;
     text-align: center;
     white-space: nowrap;
+  }
+
+  /* Fold Mode Strip & Chaos Roll into Settings disclosure so cover arena starts near top (<= 200px) */
+  .topbar:not(.is-settings-open) .mode-strip-bar {
+    display: none;
+  }
+
+  .btn.mutators-quick-btn {
+    display: none;
   }
 
   .mode-strip-bar {
@@ -2984,10 +2994,23 @@ body {
 
   .control-seed {
     grid-column: 1 / -1;
+    order: 3;
   }
 
   .roster-anchor {
     grid-column: 1 / -1;
+    order: 4;
+  }
+
+  .mutator-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .mutator-bar-head {
+    justify-content: space-between;
+    width: 100%;
   }
 
   #roster-toggle-btn {
@@ -3019,7 +3042,7 @@ body {
   }
 
   .stage-column {
-    gap: 7px;
+    gap: 5px;
   }
 
   .stage-telemetry {
@@ -3047,6 +3070,82 @@ body {
   .telemetry-muts,
   .telemetry-hash {
     display: none;
+  }
+
+  /* Slim single-line Mode Banner on cover/narrow screens */
+  .mode-banner {
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .br-hud,
+  .koth-hud,
+  .ctf-hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.25;
+    overflow: hidden;
+  }
+
+  .br-hud > span,
+  .koth-hud > span,
+  .ctf-hud > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .br-hud > span:first-child,
+  .koth-hud > span:last-child,
+  .ctf-score-center {
+    flex-shrink: 0;
+  }
+
+  .ctf-score-center {
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .ctf-hud small {
+    display: none;
+  }
+
+  .boss-hud {
+    gap: 3px;
+  }
+
+  .boss-hud-top {
+    flex-wrap: nowrap;
+    gap: 5px;
+    font-size: 9.5px;
+    line-height: 1.2;
+  }
+
+  .boss-hud-title {
+    min-width: 0;
+    overflow: hidden;
+    gap: 4px;
+  }
+
+  .boss-hud-title > span:first-child,
+  .boss-hud-top > .mono {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .boss-phase-pill {
+    font-size: 8.5px;
+    padding: 0 5px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .boss-hp-rail {
+    height: 5px;
   }
 
   .canvas-frame {
@@ -3117,5 +3216,358 @@ body {
     right: max(12px, env(safe-area-inset-right));
     bottom: max(12px, env(safe-area-inset-bottom));
     text-align: center;
+  }
+}
+
+/* Short-Height Phone Landscape (e.g. 915x412, 844x390, 667x375):
+   Compact single-row header + arena-first sizing (canvas >= ~300px tall at 915x412) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .app-shell {
+    padding:
+      max(3px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+
+  .topbar {
+    padding: 2px 8px;
+    gap: 5px;
+    border-radius: var(--radius-md);
+  }
+
+  .topbar-primary {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .brand {
+    gap: 6px;
+  }
+
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  .brand-mark::before {
+    inset: 5px;
+  }
+
+  .brand-mark::after {
+    width: 8px;
+  }
+
+  .brand-text {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.05;
+  }
+
+  .brand-title {
+    font-size: 14px;
+  }
+
+  .brand-sub {
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .nav-tabs {
+    order: 0;
+    width: auto;
+    padding: 1px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .nav-tab {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    margin-left: 0;
+    gap: 5px;
+  }
+
+  .topbar-actions .btn {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .btn.settings-toggle-btn {
+    display: inline-flex;
+  }
+
+  .btn.mutators-quick-btn {
+    display: none;
+  }
+
+  .btn-text-full {
+    display: none;
+  }
+
+  .btn-text-compact {
+    display: inline;
+  }
+
+  .topbar:not(.is-settings-open) .mode-strip-bar,
+  .topbar:not(.is-settings-open) .config-bar {
+    display: none;
+  }
+
+  .mode-strip-bar {
+    padding-top: 5px;
+    gap: 6px;
+  }
+
+  .mode-pills {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+
+  .mode-pill {
+    flex: 0 0 auto;
+    justify-content: center;
+    padding-inline: 9px;
+  }
+
+  .mode-pill-tag {
+    display: none;
+  }
+
+  .mode-strip-actions {
+    width: auto;
+  }
+
+  .mode-strip-actions .btn {
+    flex: 0 0 auto;
+  }
+
+  .stage-column {
+    gap: 3px;
+  }
+
+  .stage-telemetry {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .telemetry-left {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .telemetry-right {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .telemetry-pill {
+    font-size: 10px;
+    line-height: 1.2;
+    padding: 1px 6px;
+  }
+
+  .telemetry-muts,
+  .telemetry-hash {
+    display: none;
+  }
+
+  .mode-banner {
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .br-hud,
+  .koth-hud,
+  .ctf-hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.2;
+    overflow: hidden;
+  }
+
+  .br-hud > span,
+  .koth-hud > span,
+  .ctf-hud > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .br-hud > span:first-child,
+  .koth-hud > span:last-child,
+  .ctf-score-center {
+    flex-shrink: 0;
+  }
+
+  .ctf-score-center {
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .boss-hud {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .boss-hud-top {
+    flex: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .boss-hud-title {
+    min-width: 0;
+    overflow: hidden;
+    gap: 4px;
+  }
+
+  .boss-hud-title > span:first-child,
+  .boss-hud-top > .mono {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .boss-phase-pill {
+    font-size: 8.5px;
+    padding: 0 5px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .boss-hp-rail {
+    flex: 0 0 96px;
+    height: 6px;
+  }
+
+  .canvas-frame {
+    width: min(100%, calc((100dvh - 104px) * 1.5));
+    margin-inline: auto;
+    border-radius: var(--radius-md);
+  }
+
+  .canvas-corner-hint {
+    display: none;
+  }
+}
+
+/* Short-Height Wide Phone Landscape (>= 820px wide, e.g. 915x412, 844x390):
+   Arena takes ~70% width alongside a narrow scrollable scoreboard column */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 820px) {
+  .arena-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(236px, 28vw, 272px);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 6px 8px;
+    align-items: start;
+  }
+
+  .stage-column {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+
+  .sidebar-column {
+    display: contents;
+  }
+
+  .scoreboard-card {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 6px 8px;
+  }
+
+  .scoreboard-card .card-header {
+    margin-bottom: 5px;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .scoreboard-card .card-header h2 {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scoreboard-card .badge-pill {
+    font-size: 9.5px;
+    padding: 1px 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .scoreboard-list {
+    gap: 4px;
+    max-height: calc(100dvh - 102px);
+    overflow-y: auto;
+  }
+
+  .score-row {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+
+  .score-hull {
+    width: 22px;
+    height: 22px;
+  }
+
+  .score-name {
+    font-size: 11.5px;
+  }
+
+  .score-weapon-badge,
+  .score-codename {
+    display: none;
+  }
+
+  .score-kills,
+  .score-mode-pill,
+  .score-status {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+
+  .special-tag {
+    font-size: 9px;
+    min-width: 56px;
+  }
+
+  .commentary-card {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .commentary-feed {
+    max-height: 96px;
+  }
+
+  .explainer-card {
+    grid-column: 1 / -1;
+    grid-row: 4;
   }
 }
