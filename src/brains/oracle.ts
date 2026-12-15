@@ -87,7 +87,7 @@ export const Oracle: BrainFactory = {
         const steer = bestMove === 'hold' ? { move: 0, turn: 0 } : steerToward(obs, angleTo(self, dest));
         const aimPt = leadPoint(obs, foe);
         return {
-          action: { ...steer, aim: aimToward(obs, angleTo(self, aimPt)), fire: onTarget(obs, aimPt) },
+          action: { ...steer, aim: aimToward(obs, angleTo(self, aimPt)), fire: onTarget(obs, aimPt, 1.6) },
           thought: {
             intent: `Searched ${leaves} futures vs ${foe.name}: "${bestMove}" is safest even if they "${bestReply}" (value ${fmt(bestVal, 2)}).`,
             state: 'MINIMAX',

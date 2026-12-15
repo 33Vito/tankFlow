@@ -22,10 +22,13 @@ export type GeneKey = (typeof GENES)[number]['key'];
 export type Genome = number[];
 
 /**
- * Champion genome produced offline with `npm run evolve`
- * (gauntlet: Sentinel, Ariadne, Magnet, Monkey; see scripts/evolve.ts).
+ * Champion genome produced offline with `npm run evolve -- --gens 20`
+ * (gauntlet: Vendetta, Sentinel, Oracle, Ariadne; generation 7, best on
+ * held-out maps). Note what evolution found: zero aggression, maximum range,
+ * strong dodge reflex, and almost no aim lead (leading shots doesn't pay
+ * against opponents that keep dodging).
  */
-export const CHAMPION_GENOME: Genome = [0.62, 0.47, 0.71, 0.66, 0.83, 0.58, 0.64, 0.38, 0.86, 0.41, 0.52, 0.35];
+export const CHAMPION_GENOME: Genome = [0.0, 1.0, 0.37, 0.8, 0.85, 0.93, 0.47, 0.97, 0.01, 0.86, 1.0, 0.88];
 
 export function decode(genome: Genome): Record<GeneKey, number> {
   const g = Object.fromEntries(GENES.map((gene, i) => [gene.key, Math.min(1, Math.max(0, genome[i] ?? 0.5))])) as Record<GeneKey, number>;
