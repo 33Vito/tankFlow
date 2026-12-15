@@ -14,6 +14,7 @@ import { angleDiff, clamp, normalizeAngle } from '../core/action.js';
 import { castRay, getTile } from '../core/maps.js';
 import {
   analyzeHazardThreats,
+  analyzeIncomingProjectiles,
   computeLeadAim,
   evaluatePickupValue,
   findModeObjective,
@@ -74,14 +75,29 @@ export function createGreedyBlitzStrategy() {
       // Myopic single-tick reward scorer across enemies, pickups & mode objectives
       let bestTarget = /** @type {{ kind: 'enemy' | 'pickup' | 'objective' | 'ping' | 'center', x: number, y: number, score: number, label: string, enemy?: any } | null} */ (null);
 
+      const hpFrac = self.hp / Math.max(1, self.maxHp);
+      const isSurvivalMode = !obs.mode || obs.mode.id === 'ffa' || obs.mode.id === 'battle-royale';
+
       for (let i = 0; i < visibleEnemies.length; i++) {
         const e = visibleEnemies[i];
         const effHp = e.hp + (e.shield || 0);
+        const eMaxHp = Math.max(1, e.maxHp || 100);
+        const woundBonus = clamp(1 - effHp / eMaxHp, 0, 1) * (isSurvivalMode ? 210 : 150);
         const coreBonus = e.carryingCore ? 140 : 0;
         const bossBonus = e.isBoss ? 75 : 0;
-        const score = Math.max(0, 140 - effHp) * 1.2 + Math.max(0, 460 - e.distance) * 0.45 + coreBonus + bossBonus;
+        // In 1-life survival modes, greedily hunt isolated/wounded prey instead of diving into packs!
+        let crowdPenalty = 0;
+        if (isSurvivalMode && visibleEnemies.length >= 2) {
+          for (let j = 0; j < visibleEnemies.length; j++) {
+            if (j === i) continue;
+            if (Math.hypot(visibleEnemies[j].x - e.x, visibleEnemies[j].y - e.y) < 220) {
+              crowdPenalty += 45;
+            }
+          }
+        }
+        const score = woundBonus + Math.max(0, 460 - e.distance) * 0.45 + coreBonus + bossBonus - crowdPenalty;
         if (!bestTarget || score > bestTarget.score) {
-          const dps = isVulcan ? 66 : 50;
+          const dps = isVulcan ? 54 : 50;
           const ttk = Math.max(0.2, effHp / dps).toFixed(1);
           bestTarget = {
             kind: 'enemy',
@@ -96,9 +112,17 @@ export function createGreedyBlitzStrategy() {
 
       for (let i = 0; i < pickups.length; i++) {
         const pk = pickups[i];
+        if (isSurvivalMode && stormMargin(arena, pk.x, pk.y) < 35) continue;
         const d = Math.hypot(pk.x - self.x, pk.y - self.y);
-        const rawVal = evaluatePickupValue(self, pk) * 1.5;
-        const score = rawVal - d * 0.24;
+        const woundMult = isSurvivalMode
+          ? hpFrac < 0.72 && (pk.kind === 'heal' || pk.kind === 'shield')
+            ? 3.8
+            : 2.6
+          : hpFrac < 0.58 && (pk.kind === 'heal' || pk.kind === 'shield')
+            ? 2.1
+            : 1.5;
+        const rawVal = evaluatePickupValue(self, pk) * woundMult;
+        const score = rawVal - d * 0.22;
         if (score > 30 && (!bestTarget || score > bestTarget.score)) {
           bestTarget = {
             kind: 'pickup',
@@ -110,8 +134,16 @@ export function createGreedyBlitzStrategy() {
         }
       }
 
-      if (modeObj && modeObj.urgency >= 0.75) {
-        const objScore = modeObj.urgency * 210;
+      if (modeObj && modeObj.urgency >= 0.74) {
+        const isBrObj = modeObj.kind === 'br_supply' || modeObj.kind === 'br_zone';
+        const objScore =
+          modeObj.kind === 'koth_hill' || modeObj.kind === 'koth_next'
+            ? modeObj.urgency * 285
+            : isBrObj
+              ? visibleEnemies.length >= 2 && modeObj.kind === 'br_supply'
+                ? 80
+                : modeObj.urgency * 145
+              : modeObj.urgency * 225;
         if (!bestTarget || objScore > bestTarget.score || self.carryingCore) {
           bestTarget = {
             kind: 'objective',
@@ -162,7 +194,8 @@ export function createGreedyBlitzStrategy() {
               ? `RUSHING ${bestTarget.label}`
               : `CHARGING ${bestTarget.label}`;
 
-      if (margin < 32) {
+      const stormPullThreshold = obs.mode?.id === 'battle-royale' ? 75 : 38;
+      if (margin < stormPullThreshold) {
         chargeX = arena.storm.x;
         chargeY = arena.storm.y;
         intentLabel = 'STORM SPRINT';
@@ -208,9 +241,16 @@ export function createGreedyBlitzStrategy() {
         !steelImmediatelyAhead &&
         alignedForward
       ) {
-        const ramEnemy = bestTarget.kind === 'enemy' && distToCharge < 245 && distToCharge > 36;
+        const enemyHpFrac = bestTarget.enemy
+          ? bestTarget.enemy.hp / Math.max(1, bestTarget.enemy.maxHp || 100)
+          : 1;
+        const safeSurvivalRam =
+          !isSurvivalMode || (visibleEnemies.length === 1 && (enemyHpFrac < 0.65 || hpFrac > 0.65));
+        const ramEnemy =
+          bestTarget.kind === 'enemy' && distToCharge < 235 && distToCharge > 40 && safeSurvivalRam;
+        const ramEscape = isSurvivalMode && visibleEnemies.length >= 2 && hpFrac < 0.45;
         const ramBrick = frontRay.hit && frontRay.tile === TILE_BRICK;
-        const ramSprint = margin < 32 || Boolean(self.carryingCore);
+        const ramSprint = margin < 32 || Boolean(self.carryingCore) || ramEscape;
         if (ramEnemy || ramBrick || ramSprint) {
           useSpecial = true;
           intentLabel = ramBrick ? 'RAM BRICK SMASH!' : 'NITRO SIEGE-RAM!';
@@ -246,11 +286,50 @@ export function createGreedyBlitzStrategy() {
         turn = s.turn;
       } else {
         let chargeAngle = desiredAngle;
-        if (bestTarget.kind === 'enemy' && distToCharge < 260) {
+        const incoming = analyzeIncomingProjectiles(obs, isSurvivalMode ? 0.72 : 0.48, isSurvivalMode ? 42 : 34);
+        const nearestVisEnemy =
+          bestTarget.enemy ||
+          (visibleEnemies.length > 0
+            ? visibleEnemies.reduce((a, b) => (b.distance < a.distance ? b : a))
+            : null);
+        const outnumberedSurvival =
+          isSurvivalMode &&
+          margin >= stormPullThreshold &&
+          bestTarget.kind !== 'pickup' &&
+          nearestVisEnemy &&
+          (visibleEnemies.length >= 2 || (hpFrac < 0.48 && nearestVisEnemy.hp > self.hp * 0.9));
+
+        if (incoming.length > 0) {
+          const jukeWeight = isSurvivalMode ? 0.96 : 0.72;
+          const jukeX = Math.cos(desiredAngle) * (1 - jukeWeight * 0.65) + incoming[0].perpX * jukeWeight;
+          const jukeY = Math.sin(desiredAngle) * (1 - jukeWeight * 0.65) + incoming[0].perpY * jukeWeight;
+          chargeAngle = Math.atan2(jukeY, jukeX);
+        } else if (outnumberedSurvival && margin > 55) {
+          // Pull out of multi-tank crossfire while Vulcan turret shreds over the shoulder!
+          let cx = 0;
+          let cy = 0;
+          for (let i = 0; i < visibleEnemies.length; i++) {
+            cx += visibleEnemies[i].x;
+            cy += visibleEnemies[i].y;
+          }
+          cx /= Math.max(1, visibleEnemies.length);
+          cy /= Math.max(1, visibleEnemies.length);
+          const awayFromPack = Math.atan2(self.y - cy, self.x - cx);
+          const strafeSign = tick % 110 < 55 ? 1 : -1;
+          chargeAngle = normalizeAngle(awayFromPack + strafeSign * 0.55);
+          intentLabel = 'OVERCLOCK FLANK-KITE';
+        } else if (isSurvivalMode && bestTarget.kind === 'enemy' && distToCharge < 195) {
+          // Orbit-brawl at punchy medium-close Vulcan range rather than parking on top of enemy
+          const side = tick % 96 < 48 ? 1 : -1;
+          const orbitOff = distToCharge < 140 ? side * 1.45 : side * 0.85;
+          chargeAngle = normalizeAngle(desiredAngle + orbitOff);
+        } else if (bestTarget.kind === 'enemy' && visibleEnemies.length >= 2 && distToCharge < 165) {
+          chargeAngle = normalizeAngle(desiredAngle + (tick % 90 < 45 ? 0.72 : -0.72));
+        } else if (bestTarget.kind === 'enemy' && distToCharge < 260) {
           chargeAngle = normalizeAngle(desiredAngle + Math.sin(tick * 0.22) * 0.34);
         }
-        const speed = bestTarget.kind === 'enemy' && distToCharge < 72 ? 0.65 : 1.0;
-        const s = steerTowardAngle(self.heading, chargeAngle, speed, false);
+        const speed = bestTarget.kind === 'enemy' && !isSurvivalMode && distToCharge < 72 ? 0.78 : 1.0;
+        const s = steerTowardAngle(self.heading, chargeAngle, speed, isSurvivalMode);
         throttle = s.throttle;
         turn = s.turn;
       }

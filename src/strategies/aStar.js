@@ -304,11 +304,15 @@ export function createAStarStrategy() {
         }
       }
 
+      const brSupplyBlockedByFight = Boolean(
+        modeObj && modeObj.kind === 'br_supply' && primaryEnemy && primaryEnemy.distance < 210
+      );
+
       if (urgentStorm) {
         goalX = arena.storm.x;
         goalY = arena.storm.y;
         intent = 'A* Storm Egress';
-      } else if (modeObj && modeObj.urgency >= 0.78) {
+      } else if (modeObj && modeObj.urgency >= 0.74 && !brSupplyBlockedByFight) {
         goalX = modeObj.x;
         goalY = modeObj.y;
         intent = `A* ${modeObj.label}`;
@@ -391,29 +395,43 @@ export function createAStarStrategy() {
         }
       }
 
-      // Emergency bullet & telegraph dodge
+      // Emergency bullet & telegraph dodge (in KOTH, stay inside the hill rim instead of fleeing off!)
       const incoming = analyzeIncomingProjectiles(obs, 0.55, 34);
       const haz = analyzeHazardThreats(obs);
+      const kothHill = obs.mode?.id === 'koth' ? obs.mode.hill : null;
+      const distToHill = kothHill ? Math.hypot(kothHill.x - self.x, kothHill.y - self.y) : Infinity;
+      const insideKothHill = Boolean(kothHill && distToHill <= kothHill.radius * 0.92);
       let moveThrottle = 0;
       let moveTurn = 0;
 
-      if (incoming.length > 0) {
-        const dodgeAngle = avoidImmediateWall(
-          arena,
-          self,
-          Math.atan2(incoming[0].perpY, incoming[0].perpX),
-          32
-        );
+      if (incoming.length > 0 && (!insideKothHill || incoming[0].tca < 0.3)) {
+        let rawDodge = Math.atan2(incoming[0].perpY, incoming[0].perpX);
+        if (insideKothHill && kothHill && distToHill > kothHill.radius * 0.5) {
+          // Blend dodge back toward hill center so Pathbreaker strafes inside the hill!
+          const toCenter = Math.atan2(kothHill.y - self.y, kothHill.x - self.x);
+          rawDodge = Math.atan2(
+            Math.sin(rawDodge) * 0.55 + Math.sin(toCenter) * 0.75,
+            Math.cos(rawDodge) * 0.55 + Math.cos(toCenter) * 0.75
+          );
+        }
+        const dodgeAngle = avoidImmediateWall(arena, self, rawDodge, 32);
         const s = steerTowardAngle(self.heading, dodgeAngle, 1, true);
         moveThrottle = s.throttle;
         moveTurn = s.turn;
         intent = 'A* Dodging Shell';
-      } else if (haz.urgency > 0.5) {
+      } else if (haz.urgency > (insideKothHill ? 0.78 : 0.5)) {
         const escAngle = avoidImmediateWall(arena, self, Math.atan2(haz.escapeY, haz.escapeX), 32);
         const s = steerTowardAngle(self.heading, escAngle, 1, true);
         moveThrottle = s.throttle;
         moveTurn = s.turn;
         intent = 'A* Evading Hazard';
+      } else if (insideKothHill && kothHill && cachedPath.length <= 1) {
+        // Gentle defensive orbit inside the KOTH hill rim while holding!
+        const toCenter = Math.atan2(kothHill.y - self.y, kothHill.x - self.x);
+        const rimAngle = distToHill > kothHill.radius * 0.45 ? toCenter + 0.65 : toCenter + Math.PI * 0.5;
+        const s = steerTowardAngle(self.heading, avoidImmediateWall(arena, self, rimAngle, 26), 0.7, true);
+        moveThrottle = s.throttle;
+        moveTurn = s.turn;
       } else if (cachedPath.length > 0) {
         const nextTile = cachedPath[Math.min(1, cachedPath.length - 1)];
         const wp = tileToWorld(nextTile.col, nextTile.row, arena.tileSize);
@@ -434,8 +452,9 @@ export function createAStarStrategy() {
       let targetPoint = null;
 
       if (self.specialId === 'blink' && self.specialCooldown === 0) {
-        // 1. Blink out of lethal crossfire / mortar / meteor telegraph
-        if ((incoming.length > 0 && incoming[0].tca < 0.28) || haz.urgency > 0.72) {
+        // 1. Blink out of lethal crossfire / mortar / meteor telegraph (don't blink OFF a held KOTH hill!)
+        const allowBlinkDodge = !insideKothHill || self.hp < self.maxHp * 0.35;
+        if (allowBlinkDodge && ((incoming.length > 0 && incoming[0].tca < 0.28) || haz.urgency > 0.72)) {
           const escAng =
             incoming.length > 0
               ? Math.atan2(incoming[0].perpY, incoming[0].perpX)
@@ -462,7 +481,7 @@ export function createAStarStrategy() {
           if (
             blinkTarget &&
             (breachBrick ||
-              (modeObj && modeObj.urgency >= 0.8) ||
+              (modeObj && modeObj.urgency >= 0.8 && modeObj.kind !== 'br_supply') ||
               (primaryEnemy && primaryEnemy.distance > 165) ||
               urgentStorm)
           ) {

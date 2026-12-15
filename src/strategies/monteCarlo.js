@@ -25,6 +25,7 @@ import {
   computeLeadAim,
   evaluatePickupValue,
   findModeObjective,
+  findNavWaypoint,
   inspectShotLine,
   latestAcousticCue,
 } from './common.js';
@@ -74,6 +75,8 @@ export function createMonteCarloStrategy() {
       const radius = self.radius || TANK_RADIUS;
       const bulletSpeed = self.weaponSpec?.speed || 440;
       const modeObj = findModeObjective(obs);
+      const navObj = modeObj ? findNavWaypoint(arena, self.x, self.y, modeObj.x, modeObj.y, 4) : null;
+      const startNavDist = navObj ? Math.hypot(self.x - navObj.x, self.y - navObj.y) : 0;
 
       // Track primary enemy or last known cue
       let primaryEnemy = null;
@@ -104,14 +107,20 @@ export function createMonteCarloStrategy() {
       const empDangerous = arena.hazards && arena.hazards.empPhase !== 'dormant';
 
       // Sample ROLLOUT_COUNT candidate branches (ALWAYS exact same RNG calls regardless of collectDebug!)
+      const ctfMode = obs.mode?.id === 'ctf';
+      const navTurnBias =
+        ctfMode && navObj
+          ? clamp(angleDiff(self.heading, Math.atan2(navObj.y - self.y, navObj.x - self.x)) * 1.8, -1, 1)
+          : 0;
       const branches = [];
       for (let b = 0; b < ROLLOUT_COUNT; b++) {
         let throttle;
         let turn;
         let midTurn;
         if (b < ANCHOR_CONTROLS.length) {
+          const baseTurn = b === 0 && ctfMode && navObj ? navTurnBias : ANCHOR_CONTROLS[b].turn;
           throttle = clamp(ANCHOR_CONTROLS[b].throttle + rng.range(-0.15, 0.15), -1, 1);
-          turn = clamp(ANCHOR_CONTROLS[b].turn + rng.range(-0.2, 0.2), -1, 1);
+          turn = clamp(baseTurn + rng.range(-0.2, 0.2), -1, 1);
           midTurn = clamp(turn + rng.range(-0.35, 0.35), -1, 1);
         } else {
           throttle = rng.chance(0.22) ? rng.range(-1, -0.3) : rng.range(0.35, 1);
@@ -201,9 +210,23 @@ export function createMonteCarloStrategy() {
         const endStormDist = Math.hypot(x - arena.storm.x, y - arena.storm.y);
         ev -= endStormDist * 0.03;
 
-        if (modeObj) {
-          const dObj = Math.hypot(x - modeObj.x, y - modeObj.y);
-          ev -= dObj * (0.24 * modeObj.urgency);
+        if (modeObj && navObj) {
+          const dObj = Math.hypot(x - navObj.x, y - navObj.y);
+          const progress = startNavDist - dObj;
+          const objWeight = self.carryingCore
+            ? 1.15
+            : ctfMode
+              ? 0.92
+              : obs.mode?.id === 'koth'
+                ? 0.42
+                : 0.28;
+          ev += progress * (objWeight * modeObj.urgency) - dObj * 0.14 * modeObj.urgency;
+          if (obs.mode?.id === 'koth' && obs.mode.hill) {
+            const dHill = Math.hypot(x - obs.mode.hill.x, y - obs.mode.hill.y);
+            if (dHill <= obs.mode.hill.radius * 0.88) {
+              ev += 32;
+            }
+          }
         }
 
         if (primaryEnemy) {
@@ -212,7 +235,8 @@ export function createMonteCarloStrategy() {
           const dEnemy = Math.hypot(x - ex, y - ey);
           // Flak cruiser wants closer point-blank/mid range (~125px) so all 5-7 pellets land!
           const sweetSpot = isFlak ? 128 : 190;
-          ev -= Math.abs(dEnemy - sweetSpot) * (isFlak ? 0.2 : 0.14);
+          const fightWeight = self.carryingCore ? 0.1 : ctfMode ? 0.32 : 1.0;
+          ev -= Math.abs(dEnemy - sweetSpot) * (isFlak ? 0.2 : 0.14) * fightWeight;
 
           const hasLos = hasLineOfSight(arena.tiles, arena.cols, arena.rows, arena.tileSize, x, y, ex, ey);
           if (self.fireCooldown <= 4 && self.ammo > 0) {
@@ -280,9 +304,9 @@ export function createMonteCarloStrategy() {
           const hitFrac = clamp(1 - primaryEnemy.distance / 280, 0.2, 1);
           expectedDmg = Math.round(45 * hitFrac * 1.06); // accounts for 15% Gold Jackpot EV
           if (
-            primaryEnemy.distance <= 265 &&
+            primaryEnemy.distance <= 275 &&
             err < 0.24 &&
-            (shot.clear || (shot.blockedByBrick && primaryEnemy.distance < 130)) &&
+            (shot.clear || (shot.blockedByBrick && primaryEnemy.distance < 140)) &&
             self.fireCooldown === 0 &&
             self.ammo > 0
           ) {

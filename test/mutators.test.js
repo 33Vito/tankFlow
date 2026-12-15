@@ -7,6 +7,7 @@ import {
   TANK_MAX_SPEED,
   TANK_RADIUS,
 } from '../src/core/constants.js';
+import { ARCHETYPE_REGISTRY } from '../src/core/archetypes.js';
 import { createSimulation, runMatch } from '../src/core/engine.js';
 import { MUTATOR_IDS, resolveActiveMutators } from '../src/core/mutators.js';
 import { decodeReplayHash, encodeReplayHash } from '../src/core/replay.js';
@@ -86,7 +87,10 @@ describe('Deterministic Mutators, World Surges, Classic Parity, and Round 2 Repl
       entrants: ['a-star', 'threat-minimax'],
     });
     const glassSnap = glassSim.getSnapshot();
-    assert.equal(glassSnap.tanks.find((t) => t.id === 'threat-minimax').maxHp, 80); // 160 * 0.5
+    assert.equal(
+      glassSnap.tanks.find((t) => t.id === 'threat-minimax').maxHp,
+      Math.round(ARCHETYPE_REGISTRY['threat-minimax'].maxHp * 0.5)
+    );
 
     // Low-Gravity Shells grants +2 wall bounces even to standard/vulcan projectiles
     const lowGSim = createSimulation({

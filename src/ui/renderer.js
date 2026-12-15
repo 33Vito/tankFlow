@@ -29,12 +29,14 @@ import {
 import { ARCHETYPE_REGISTRY } from '../core/archetypes.js';
 import {
   hexToRgba,
-  renderMindRayIntentLabels,
+  collectMindRayIntentLabels,
   renderMindRayUnderlay,
   roundedRectPath,
 } from './mindRayRenderer.js';
 import { createGlowAtlas } from './glowAtlas.js';
 import { getBrainExplainer } from './explainers.js';
+import { drawCanvasIcon } from './icons.js';
+import { createOverlayFocusContext, layoutAndRenderLabels } from './labelLayout.js';
 
 /**
  * Lightweight cosmetic PRNG strictly for presentation particles/debris (never touches sim).
@@ -186,24 +188,25 @@ export function createArenaRenderer(canvas) {
   let camFocusY = ARENA_HEIGHT / 2;
 
   // Hype Announcer Broadcast Banner state
-  /** @type {{ headline: string, subline: string, color: string, life: number, maxLife: number } | null} */
+  /** @type {{ headline: string, subline: string, color: string, icon: string | null, life: number, maxLife: number } | null} */
   let activeBanner = null;
   let firstBloodSeen = false;
   /** @type {Map<string, { count: number, lastTick: number }>} */
   const recentMultiKills = new Map();
 
-  function triggerBanner(headline, subline, color, duration = 2.0) {
+  function triggerBanner(headline, subline, color, duration = 2.0, icon = null) {
     activeBanner = {
       headline,
       subline,
       color,
+      icon,
       life: duration,
       maxLife: duration,
     };
   }
 
-  function triggerKillCam(x, y, accentColor, headline, subline) {
-    triggerBanner(headline, subline, accentColor, 2.15);
+  function triggerKillCam(x, y, accentColor, headline, subline, icon = null) {
+    triggerBanner(headline, subline, accentColor, 2.15, icon);
     if (!killCamEnabled || prefersReducedMotion()) return;
     killCamLife = KILLCAM_DURATION;
     killCamTargetX = x;
@@ -266,8 +269,8 @@ export function createArenaRenderer(canvas) {
   }
 
   function getCompactLabelScale() {
-    if (displayCssWidth > 0 && displayCssWidth < 520) {
-      return Math.min(1.48, Math.max(1, 520 / displayCssWidth));
+    if (displayCssWidth > 0 && displayCssWidth < 500) {
+      return Math.min(1.38, Math.max(1, 475 / displayCssWidth));
     }
     return 1;
   }
@@ -675,7 +678,7 @@ export function createArenaRenderer(canvas) {
         }
         triggerShake(8.5, 0.42);
         triggerRimFlash('#FF1744', 0.4);
-        triggerBanner('☢ BOSS PHASE 2 — ENRAGE!', `${boss?.name || 'APEX BOSS'} UNLEASHES BULLET-HELL NOVA`, '#FF1744', 2.5);
+        triggerBanner('BOSS PHASE 2 — ENRAGE!', `${boss?.name || 'APEX BOSS'} UNLEASHES BULLET-HELL NOVA`, '#FF1744', 2.5, 'hazard');
       } else if (ev.type === 'boss_nova') {
         pushShockwave(ev.x, ev.y, 92, '#FF0099', 3.5, 0.4);
         triggerShake(4.0, 0.18);
@@ -683,7 +686,7 @@ export function createArenaRenderer(canvas) {
         const tk = tankMap.get(ev.tankId);
         const col = ev.teamId === 'cyan' ? '#00F5FF' : '#FF1744';
         pushShockwave(ev.x, ev.y, 56, col, 3.2, 0.4);
-        triggerBanner('⚡ CORE STOLEN!', `${tk?.name || ev.tankId} GRABS THE ${String(ev.coreTeam).toUpperCase()} CORE`, col, 1.85);
+        triggerBanner('CORE STOLEN!', `${tk?.name || ev.tankId} GRABS THE ${String(ev.coreTeam).toUpperCase()} CORE`, col, 1.85, 'bolt');
       } else if (ev.type === 'core_captured') {
         const tk = tankMap.get(ev.tankId);
         const col = ev.teamId === 'cyan' ? '#00F5FF' : '#FF1744';
@@ -692,21 +695,22 @@ export function createArenaRenderer(canvas) {
         triggerRimFlash(col, 0.32);
         const sc = ev.teamScores || { cyan: 0, crimson: 0 };
         triggerBanner(
-          `🏴 ${String(ev.teamId).toUpperCase()} CAPTURES!`,
+          `${String(ev.teamId).toUpperCase()} CAPTURES!`,
           `${tk?.name || ev.tankId} SCORES • CYAN ${sc.cyan} — ${sc.crimson} CRIMSON`,
           col,
-          2.4
+          2.4,
+          'flag'
         );
       } else if (ev.type === 'hill_shifted') {
         pushShockwave(ev.x, ev.y, 96, '#00F5FF', 3.0, 0.46);
-        triggerBanner('👑 HILL SHIFTED!', 'NEW KING OF THE HILL ZONE ACTIVE', '#00F5FF', 1.8);
+        triggerBanner('HILL SHIFTED!', 'NEW KING OF THE HILL ZONE ACTIVE', '#00F5FF', 1.8, 'crown');
       } else if (ev.type === 'supply_drop_landed') {
         pushShockwave(ev.x, ev.y, 64, '#FFD700', 3.2, 0.42);
         pushPop(ev.x, ev.y - 16, 'SUPPLY DROP!', '#FFD700', 1.2, 0.95);
       } else if (ev.type === 'world_surge') {
         triggerShake(5.0, 0.28);
         triggerRimFlash('#FF6A00', 0.3);
-        triggerBanner(`⚡ WORLD SURGE: ${ev.label || 'OVERDRIVE'}!`, 'DETERMINISTIC ARENA ANOMALY', '#FF6A00', 2.2);
+        triggerBanner(`WORLD SURGE: ${ev.label || 'OVERDRIVE'}!`, 'DETERMINISTIC ARENA ANOMALY', '#FF6A00', 2.2, 'bolt');
       } else if (ev.type === 'tank_respawned') {
         const tk = tankMap.get(ev.tankId);
         pushShockwave(ev.x, ev.y, 44, tk?.color || '#00F5FF', 2.6, 0.36);
@@ -785,8 +789,9 @@ export function createArenaRenderer(canvas) {
             ev.x,
             ev.y,
             '#FFD700',
-            '🏆 APEX BOSS DEFEATED!',
-            `${killer ? `${killer.name.toUpperCase()} DELIVERS THE FINISHING BLOW` : 'RAIDERS TRIUMPH'}`
+            'APEX BOSS DEFEATED!',
+            `${killer ? `${killer.name.toUpperCase()} DELIVERS THE FINISHING BLOW` : 'RAIDERS TRIUMPH'}`,
+            'trophy'
           );
         }
       } else if (ev.type === 'kill') {
@@ -826,26 +831,33 @@ export function createArenaRenderer(canvas) {
 
         if (!isBossVictim && (isFirstBlood || isFinalKill || isMulti || isBankSkill || isBlindSnipe || isDeflect)) {
           let headline = '';
+          let bannerIcon = 'bolt';
           if (isFinalKill) {
-            headline = `🏆 FINAL KILL${skillSuffix}`;
+            headline = `FINAL KILL${skillSuffix}`;
+            bannerIcon = 'trophy';
           } else if (isMulti) {
             const word = multiCount === 2 ? 'DOUBLE KILL' : multiCount === 3 ? 'TRIPLE KILL' : `${multiCount}× RAMPAGE`;
-            headline = `🔥 ${word}!${skillSuffix}`;
+            headline = `${word}!${skillSuffix}`;
+            bannerIcon = 'flame';
           } else if (isFirstBlood) {
-            headline = `⚡ FIRST BLOOD${skillSuffix}`;
+            headline = `FIRST BLOOD${skillSuffix}`;
+            bannerIcon = 'bolt';
           } else if (isBlindSnipe) {
-            headline = '👁 BLIND WALL-PIERCE SNIPE!';
+            headline = 'BLIND WALL-PIERCE SNIPE!';
+            bannerIcon = 'eye';
           } else if (isBankSkill) {
-            headline = `💎 GEOMETRIC BANK SHOT ×${ev.bounces}!`;
+            headline = `GEOMETRIC BANK SHOT ×${ev.bounces}!`;
+            bannerIcon = 'prism';
           } else {
-            headline = '🪞 REPULSOR DEFLECT KILL!';
+            headline = 'REPULSOR DEFLECT KILL!';
+            bannerIcon = 'shield-reflect';
           }
-          const subline = `${(killer?.name || ev.killerId || 'BOT').toUpperCase()} ✕ ${(victim?.name || ev.victimId || 'BOT').toUpperCase()}`;
+          const subline = `${(killer?.name || ev.killerId || 'BOT').toUpperCase()} KO ${(victim?.name || ev.victimId || 'BOT').toUpperCase()}`;
 
           if (allowKillCam) {
-            triggerKillCam(ev.x, ev.y, accent, headline, subline);
+            triggerKillCam(ev.x, ev.y, accent, headline, subline, bannerIcon);
           } else {
-            triggerBanner(headline, subline, accent, 1.85);
+            triggerBanner(headline, subline, accent, 1.85, bannerIcon);
           }
         }
       }
@@ -1502,24 +1514,29 @@ export function createArenaRenderer(canvas) {
       ctx.arc(hill.x, hill.y, hill.radius - 7, -Math.PI / 2, -Math.PI / 2 + shiftFrac * Math.PI * 2);
       ctx.stroke();
 
-      // Hill center crown readout
+      // Hill center readout with crisp vector icon (no emoji)
+      const hillIcon = hill.contested ? 'crossed' : owner ? 'crown' : null;
       const label = hill.contested
-        ? '⚔ CONTESTED'
+        ? 'CONTESTED'
         : owner
-          ? `👑 ${owner.name.toUpperCase()}`
+          ? owner.name.toUpperCase()
           : `HILL • ${(shiftRem / TICK_RATE).toFixed(0)}s`;
       ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(3, 4, 14, 0.85)';
-      const tw = ctx.measureText(label).width + 14;
+      const iconW = hillIcon ? 14 : 0;
+      const tw = ctx.measureText(label).width + 14 + iconW;
       roundedRectPath(ctx, hill.x - tw / 2, hill.y - 9, tw, 18, 5);
       ctx.fill();
       ctx.strokeStyle = hexToRgba(col, 0.85);
       ctx.lineWidth = 1.2;
       ctx.stroke();
+      if (hillIcon) {
+        drawCanvasIcon(ctx, hillIcon, hill.x - tw / 2 + 12, hill.y, 10, col);
+      }
       ctx.fillStyle = col;
-      ctx.fillText(label, hill.x, hill.y + 0.5);
+      ctx.fillText(label, hill.x + iconW * 0.42, hill.y + 0.5);
       ctx.restore();
     }
 
@@ -2546,7 +2563,7 @@ export function createArenaRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawTanks(snapshot, spotlightTankId, hoveredTankId) {
+  function drawTanks(snapshot, spotlightTankId, hoveredTankId, focusCtx, labelCollector, labelObstacles) {
     const labelScale = getCompactLabelScale();
     const isBossMode = snapshot.gameMode === 'boss-raid';
     const isCtf = snapshot.gameMode === 'ctf';
@@ -2739,24 +2756,46 @@ export function createArenaRenderer(canvas) {
         ctx.fill();
       }
 
-      // Crisp name pill below ammo pips
-      const nameFontPx = +(9.5 * labelScale).toFixed(2);
-      const pillH = +(13.5 * labelScale).toFixed(2);
-      ctx.font = `700 ${nameFontPx}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-      const labelText = tank.isBoss ? `★ ${tank.name}` : tank.name;
-      const labelW = ctx.measureText(labelText).width + 10 * labelScale;
-      const labelY = pipY + 4;
-      ctx.fillStyle = 'rgba(3, 4, 14, 0.9)';
-      roundedRectPath(ctx, -labelW / 2, labelY, labelW, pillH, 3.5 * labelScale);
-      ctx.fill();
-      ctx.strokeStyle = hexToRgba(tank.isBoss ? '#FFD700' : pal.primary, 0.65);
-      ctx.lineWidth = 1.0 * Math.min(1.22, labelScale);
-      ctx.stroke();
+      // Queue name pill for unified collision-avoiding placement + register tank body obstacle
+      const nameStyle = focusCtx
+        ? focusCtx.getLabelStyle(tank.id, 'name')
+        : { alpha: 0.96, scale: 1, keep: true, isKey: isSpot };
+      const isFocused = focusCtx?.focusTankId === tank.id;
+      const isLeader = focusCtx?.leaderTankId === tank.id;
+      const pillH = +(13.8 * labelScale * nameStyle.scale).toFixed(2);
+      const idealLabelY = tank.y + pipY + 4 + pillH * 0.5;
 
-      ctx.fillStyle = tank.isBoss ? '#FFD700' : '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(labelText, 0, labelY + pillH / 2 + 0.5);
+      if (labelObstacles) {
+        labelObstacles.push({
+          x: tank.x,
+          y: tank.y + 4,
+          w: Math.max(barW + 4, r * 2.15),
+          h: r * 2.15 + barH + 12,
+          hard: false,
+        });
+      }
+
+      if (labelCollector && nameStyle.keep) {
+        labelCollector.push({
+          id: `name:${tank.id}`,
+          kind: 'name',
+          tankId: tank.id,
+          text: tank.name,
+          anchorX: tank.x,
+          anchorY: tank.y + pipY + 2,
+          idealX: tank.x,
+          idealY: idealLabelY,
+          priority: isFocused ? 100 : isLeader ? 92 : 78,
+          alpha: nameStyle.alpha,
+          scale: labelScale * nameStyle.scale,
+          color: tank.isBoss ? '#FFD700' : pal.primary,
+          textColor: tank.isBoss ? '#FFD700' : '#FFFFFF',
+          bgAlpha: isFocused || isLeader ? 0.94 : 0.86,
+          borderWidth: (isFocused ? 1.45 : 1.0) * Math.min(1.2, labelScale),
+          icon: tank.isBoss ? 'star' : null,
+          isKey: isFocused || isLeader,
+        });
+      }
 
       ctx.restore();
 
@@ -3097,15 +3136,16 @@ export function createArenaRenderer(canvas) {
     }
     ctx.restore();
 
-    // Countdown warning badge right before storm activates
+    // Countdown warning badge right before storm activates (vector bolt icon, no emoji)
     if (!active && !snapshot.finished && Number.isFinite(stormStartTick)) {
       const ticksLeft = stormStartTick - snapshot.tick;
       if (ticksLeft > 0 && ticksLeft <= TICK_RATE * 5) {
         const secs = (ticksLeft / TICK_RATE).toFixed(1);
-        const text = `⚡ STORM CLOSING IN ${secs}s`;
+        const text = `STORM CLOSING IN ${secs}s`;
         ctx.save();
         ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-        const tw = ctx.measureText(text).width + 22;
+        const iconW = 14;
+        const tw = ctx.measureText(text).width + 22 + iconW;
         const px = (width - tw) / 2;
         const py = 12;
         ctx.fillStyle = 'rgba(24, 4, 16, 0.92)';
@@ -3114,10 +3154,11 @@ export function createArenaRenderer(canvas) {
         roundedRectPath(ctx, px, py, tw, 22, 6);
         ctx.fill();
         ctx.stroke();
+        drawCanvasIcon(ctx, 'bolt', px + 14, py + 11, 11, '#FF6A00');
         ctx.fillStyle = '#FFE0E6';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(text, width / 2, py + 11.5);
+        ctx.fillText(text, width / 2 + iconW * 0.35, py + 11.5);
         ctx.restore();
       }
     }
@@ -3127,7 +3168,7 @@ export function createArenaRenderer(canvas) {
   // COMBAT FX (Shockwaves, Warp Arcs, Muzzle Stars, Ring-Buffer Particles, Pops)
   // =========================================================================
 
-  function drawEffects() {
+  function drawEffects(labelCollector) {
     // 1. Warp & Blink Electric Tethers + Cyan Wireframe Ghosts
     for (let i = 0; i < warpArcs.length; i++) {
       const w = warpArcs[i];
@@ -3252,25 +3293,32 @@ export function createArenaRenderer(canvas) {
       }
     }
 
-    // 5. Spring-Pop Damage & Callout Numbers
-    if (floatingPops.length > 0) {
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+    // 5. Queue Spring-Pop Damage & Callout Numbers into unified declutter engine
+    if (floatingPops.length > 0 && labelCollector) {
       for (let i = 0; i < floatingPops.length; i++) {
         const fp = floatingPops[i];
         const age = 1 - fp.life / fp.maxLife;
-        const spring = age < 0.16 ? 0.7 + (age / 0.16) * 0.48 : 1.0;
+        const spring = age < 0.16 ? 0.72 + (age / 0.16) * 0.44 : 1.0;
         const alpha = Math.min(1, (fp.life / fp.maxLife) * 1.45);
-        const fontPx = Math.round(11.5 * fp.scale * spring);
-        ctx.font = `900 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = `rgba(3, 3, 12, ${(alpha * 0.92).toFixed(2)})`;
-        ctx.strokeText(fp.text, fp.x, fp.y);
-        ctx.fillStyle = hexToRgba(fp.color, alpha);
-        ctx.fillText(fp.text, fp.x, fp.y);
+        const isHighImpact = fp.scale >= 1.15;
+        // Prefer freshest pops + skill/KO callouts
+        const freshnessBonus = (fp.life / Math.max(0.1, fp.maxLife)) * 8;
+        labelCollector.push({
+          id: `pop:${i}:${fp.text}`,
+          kind: 'damage',
+          tankId: null,
+          text: fp.text,
+          anchorX: fp.x,
+          anchorY: fp.y + 8,
+          idealX: fp.x,
+          idealY: fp.y,
+          priority: (isHighImpact ? 84 : 60) + freshnessBonus,
+          alpha,
+          scale: fp.scale * spring,
+          color: fp.color,
+          isKey: false,
+        });
       }
-      ctx.restore();
     }
   }
 
@@ -3302,15 +3350,20 @@ export function createArenaRenderer(canvas) {
       ctx.fillRect(0, barH - 2, width, 2);
       ctx.fillRect(0, height - barH, width, 2);
 
+      ctx.fillStyle = killCamAccent;
+      ctx.beginPath();
+      ctx.arc(16, barH * 0.5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('● KILL-CAM SLOW-MO 0.22×', 14, barH * 0.5);
+      ctx.fillText('KILL-CAM SLOW-MO 0.22×', 25, barH * 0.5);
       ctx.restore();
     }
 
-    // 3. Hype Broadcast Announcer Banner (kinetic neon ribbon)
+    // 3. Hype Broadcast Announcer Banner (kinetic neon ribbon + vector icon, zero emoji)
     if (activeBanner && !snapshot.finished) {
       const b = activeBanner;
       const elapsed = b.maxLife - b.life;
@@ -3322,11 +3375,12 @@ export function createArenaRenderer(canvas) {
       ctx.globalAlpha = alpha;
       const offsetY = (1 - slideIn) * -18;
       const py = (killCamLife > 0 ? 34 : 18) + offsetY;
-      ctx.font = '900 16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.font = '900 15px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
       const hw = ctx.measureText(b.headline).width;
+      const iconGap = b.icon ? 22 : 0;
       ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       const sw = ctx.measureText(b.subline).width;
-      const bw = Math.min(width - 44, Math.max(220, Math.max(hw, sw) + 52));
+      const bw = Math.min(width - 44, Math.max(220, Math.max(hw + iconGap, sw) + 54));
       const bh = b.subline ? 46 : 32;
       const bx = (width - bw) / 2;
 
@@ -3353,13 +3407,22 @@ export function createArenaRenderer(canvas) {
       ctx.closePath();
       ctx.fill();
 
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      const headY = py + (b.subline ? 17 : bh / 2);
       ctx.font = '900 15px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      const totalHeadW = hw + iconGap;
+      const headStartX = width / 2 - totalHeadW / 2;
+
+      if (b.icon) {
+        drawCanvasIcon(ctx, b.icon, headStartX + 8, headY, 14, b.color);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(b.headline, width / 2, py + (b.subline ? 17 : bh / 2));
+      ctx.fillText(b.headline, headStartX + iconGap, headY);
 
       if (b.subline) {
+        ctx.textAlign = 'center';
         ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         ctx.fillStyle = b.color;
         ctx.fillText(b.subline, width / 2, py + 34);
@@ -3476,14 +3539,16 @@ export function createArenaRenderer(canvas) {
 
     // Apply Kill-Cam smooth camera zoom (clamped cleanly inside arena bounds!) + directional shake
     ctx.save();
+    let camClampedX = width / 2;
+    let camClampedY = height / 2;
     if (camZoom > 1.001) {
       const viewW = width / camZoom;
       const viewH = height / camZoom;
-      const clampedX = Math.max(viewW / 2, Math.min(width - viewW / 2, camFocusX));
-      const clampedY = Math.max(viewH / 2, Math.min(height - viewH / 2, camFocusY));
+      camClampedX = Math.max(viewW / 2, Math.min(width - viewW / 2, camFocusX));
+      camClampedY = Math.max(viewH / 2, Math.min(height - viewH / 2, camFocusY));
       ctx.translate(width / 2, height / 2);
       ctx.scale(camZoom, camZoom);
-      ctx.translate(-clampedX, -clampedY);
+      ctx.translate(-camClampedX, -camClampedY);
     }
 
     if (shakeTime > 0) {
@@ -3491,6 +3556,25 @@ export function createArenaRenderer(canvas) {
       const ox = Math.sin(animTime * 72) * mag + shakeDirX * mag * 0.3;
       const oy = Math.cos(animTime * 88) * mag + shakeDirY * mag * 0.3;
       ctx.translate(ox, oy);
+    }
+
+    const focusCtx = createOverlayFocusContext(
+      snapshot,
+      viewOptions.enabledTankIds,
+      viewOptions.spotlightTankId,
+      viewOptions.hoveredTankId ?? null
+    );
+    /** @type {any[]} */
+    const labelCollector = [];
+    /** @type {Array<{ x: number, y: number, w: number, h: number, hard?: boolean }>} */
+    const labelObstacles = [];
+
+    if (activeBanner && !snapshot.finished) {
+      const banScreenY = killCamLife > 0.01 ? 57 : 41;
+      const z = camZoom > 1.001 ? camZoom : 1;
+      const banWorldX = camZoom > 1.001 ? camClampedX : width * 0.5;
+      const banWorldY = camZoom > 1.001 ? camClampedY - (height * 0.5 - banScreenY) / z : banScreenY;
+      labelObstacles.push({ x: banWorldX, y: banWorldY, w: 320 / z, h: 52 / z, hard: true });
     }
 
     drawArenaBaseAndHazards(snapshot);
@@ -3504,7 +3588,8 @@ export function createArenaRenderer(canvas) {
       viewOptions.enabledTankIds,
       viewOptions.spotlightTankId,
       animTime,
-      labelScale
+      labelScale,
+      { focusCtx, labelCollector }
     );
 
     drawFogRadarLayer(snapshot, viewOptions.spotlightTankId, viewOptions.enabledTankIds);
@@ -3513,21 +3598,42 @@ export function createArenaRenderer(canvas) {
     drawMines(snapshot);
     drawTankTrails(snapshot);
     drawDecoys(snapshot);
-    drawTanks(snapshot, viewOptions.spotlightTankId, viewOptions.hoveredTankId ?? null);
+    drawTanks(
+      snapshot,
+      viewOptions.spotlightTankId,
+      viewOptions.hoveredTankId ?? null,
+      focusCtx,
+      labelCollector,
+      labelObstacles
+    );
     drawProjectilesBeamsAndMortars(snapshot);
-    drawEffects();
+    drawEffects(labelCollector);
     drawStorm(snapshot, viewOptions.stormStartTick);
 
     if (viewOptions.showIntentLabels !== false) {
-      renderMindRayIntentLabels(
-        ctx,
+      collectMindRayIntentLabels(
         snapshot,
         overlays,
         viewOptions.enabledTankIds,
-        viewOptions.spotlightTankId,
-        labelScale
+        focusCtx,
+        labelScale,
+        labelCollector
       );
     }
+
+    // Unified collision-avoiding label pass (name pills, intent pills, damage pops, Mind-Ray tags)
+    const camSafePad = killCamLife > 0.01 ? 26 : 8;
+    layoutAndRenderLabels(ctx, labelCollector, {
+      arenaWidth: width,
+      arenaHeight: height,
+      topSafeY: camSafePad,
+      bottomSafeY: height - camSafePad,
+      obstacles: labelObstacles,
+      compact: displayCssWidth > 0 && displayCssWidth < 500,
+      focusActive: Boolean(focusCtx.focusTankId),
+      isCrowded: focusCtx.isCrowded,
+    });
+
     ctx.restore();
 
     // Screen-space broadcast HUD (rim flash, Kill-Cam cinema bars, Hype Announcer Banner, Victory Card)

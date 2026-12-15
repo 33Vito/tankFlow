@@ -12,7 +12,7 @@ import {
 } from '../src/core/constants.js';
 import { ARCHETYPE_REGISTRY, OVERDRIVE_ARCHETYPE_IDS, getArchetype } from '../src/core/archetypes.js';
 import { createSimulation } from '../src/core/engine.js';
-import { isCircleWalkable } from '../src/core/weapons.js';
+import { SPECIAL_REGISTRY, WEAPON_REGISTRY, isCircleWalkable } from '../src/core/weapons.js';
 import { tileToWorld } from '../src/core/maps.js';
 
 function makeTestArena(placements = []) {
@@ -381,7 +381,11 @@ describe('Archetypes, variable hitboxes, 6 signature weapons, and 6 special abil
     const hit = res.eventLog.find((e) => e.type === 'hit' && e.targetId === 'dummy');
     assert.ok(impact, 'Expected mortar_impact over steel wall');
     assert.ok(hit, 'Expected Siege Mortar to damage target behind solid steel wall');
-    assert.equal(hit.damage, 34, 'Expected 34 bullseye damage on direct targetPoint hit');
+    assert.equal(
+      hit.damage,
+      WEAPON_REGISTRY.mortar.bullseyeDamage,
+      `Expected ${WEAPON_REGISTRY.mortar.bullseyeDamage} bullseye damage on direct targetPoint hit`
+    );
   });
 
   it('verifies all 6 Special Abilities (blink, repulsor, decoy, sonar-emp, nitro-ram, mine-drop)', () => {
@@ -569,7 +573,7 @@ describe('Archetypes, variable hitboxes, 6 signature weapons, and 6 special abil
       }
       assert.ok(brickBroken, 'Nitro Siege-Ram must smash bricks on contact');
       assert.ok(ramHit, 'Nitro Siege-Ram must slam enemy tank');
-      assert.equal(ramHit.damage, 28);
+      assert.equal(ramHit.damage, SPECIAL_REGISTRY['nitro-ram'].ramDamage);
     }
 
     // 6. Proximity Mine Drop: arms after 18t, detonates on proximity, enforces max-3 cap

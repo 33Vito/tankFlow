@@ -12,7 +12,7 @@ import {
   TILE_STEEL,
 } from '../core/constants.js';
 import { angleDiff, clamp, normalizeAngle } from '../core/action.js';
-import { castRay, getTile, isSolidTile } from '../core/maps.js';
+import { castRay, getTile, hasLineOfSight, isSolidTile, tileToWorld, worldToTile } from '../core/maps.js';
 
 /**
  * Compute smooth chassis throttle and turn commands to move toward a desired world angle.
@@ -509,7 +509,7 @@ export function findModeObjective(obs) {
     return {
       x: mode.hill.x,
       y: mode.hill.y,
-      urgency: dist > mode.hill.radius * 0.72 ? 0.95 : 0.45,
+      urgency: dist > mode.hill.radius * 0.72 ? 0.95 : 0.75,
       label: mode.hill.ownerId === self.id ? 'HOLDING HILL' : 'CAPTURE HILL',
       kind: 'koth_hill',
     };
@@ -744,4 +744,155 @@ export function wallClearanceScore(arena, x, y) {
   const marginY = Math.min(y - arena.tileSize, arena.height - arena.tileSize - y);
   const borderOk = Math.min(marginX, marginY) > TANK_RADIUS * 1.1 ? 1 : 0.3;
   return clamp((1 - solidNeighbors / 8) * borderOk, 0, 1);
+}
+
+// Reusable scratch buffers for zero-GC deterministic grid BFS navigation
+let navBufSize = 0;
+let navDist = new Int16Array(0);
+let navQueue = new Int16Array(0);
+
+const NAV_DIRS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
+
+/**
+ * Fast deterministic waypoint finder around solid walls toward (toX, toY).
+ * Returns target directly when unobstructed; otherwise runs a compact BFS on the arena tile grid
+ * and returns a nearby unobstructed stepping-stone coordinate so non-A* strategies don't stall on maze walls.
+ * @param {import('../core/constants.js').TankObservation['arena']} arena
+ * @param {number} fromX
+ * @param {number} fromY
+ * @param {number} toX
+ * @param {number} toY
+ * @returns {{ x: number, y: number, blocked: boolean, pathDist: number }}
+ */
+export function findNavWaypoint(arena, fromX, fromY, toX, toY, lookaheadSteps = 2) {
+  const directDist = Math.hypot(toX - fromX, toY - fromY);
+  if (
+    directDist < arena.tileSize * 1.1 ||
+    hasLineOfSight(arena.tiles, arena.cols, arena.rows, arena.tileSize, fromX, fromY, toX, toY)
+  ) {
+    return { x: toX, y: toY, blocked: false, pathDist: directDist };
+  }
+
+  const { cols, rows, tiles, tileSize } = arena;
+  const total = cols * rows;
+  if (navBufSize < total) {
+    navBufSize = total;
+    navDist = new Int16Array(total);
+    navQueue = new Int16Array(total);
+  }
+
+  const start = worldToTile(fromX, fromY, tileSize);
+  const goal = worldToTile(toX, toY, tileSize);
+  const sc = clamp(start.col, 1, cols - 2);
+  const sr = clamp(start.row, 1, rows - 2);
+  let gc = clamp(goal.col, 1, cols - 2);
+  let gr = clamp(goal.row, 1, rows - 2);
+
+  // If goal tile is solid, snap to nearest walkable neighbor
+  if (isSolidTile(tiles[gr * cols + gc])) {
+    let bestD = Infinity;
+    let bestC = gc;
+    let bestR = gr;
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        const nc = gc + dc;
+        const nr = gr + dr;
+        if (nc <= 0 || nc >= cols - 1 || nr <= 0 || nr >= rows - 1) continue;
+        if (!isSolidTile(tiles[nr * cols + nc])) {
+          const d = dc * dc + dr * dr;
+          if (d < bestD) {
+            bestD = d;
+            bestC = nc;
+            bestR = nr;
+          }
+        }
+      }
+    }
+    gc = bestC;
+    gr = bestR;
+  }
+
+  const startIdx = sr * cols + sc;
+  const goalIdx = gr * cols + gc;
+  if (startIdx === goalIdx) {
+    return { x: toX, y: toY, blocked: false, pathDist: directDist };
+  }
+
+  const runBfs = (allowBrick) => {
+    navDist.fill(-1, 0, total);
+    let head = 0;
+    let tail = 0;
+    navDist[goalIdx] = 0;
+    navQueue[tail++] = goalIdx;
+
+    while (head < tail) {
+      const curr = navQueue[head++];
+      if (curr === startIdx) return true;
+      const cc = curr % cols;
+      const cr = (curr - cc) / cols;
+      const nextD = navDist[curr] + 1;
+
+      for (let d = 0; d < 4; d++) {
+        const nc = cc + NAV_DIRS[d][0];
+        const nr = cr + NAV_DIRS[d][1];
+        if (nc <= 0 || nc >= cols - 1 || nr <= 0 || nr >= rows - 1) continue;
+        const nIdx = nr * cols + nc;
+        if (navDist[nIdx] !== -1) continue;
+        const tile = tiles[nIdx];
+        if (tile === TILE_STEEL || (!allowBrick && tile === TILE_BRICK)) continue;
+        navDist[nIdx] = nextD;
+        navQueue[tail++] = nIdx;
+      }
+    }
+    return navDist[startIdx] !== -1;
+  };
+
+  let reached = runBfs(false);
+  if (!reached) reached = runBfs(true);
+  if (!reached) {
+    return { x: toX, y: toY, blocked: true, pathDist: directDist };
+  }
+
+  // Walk up to lookaheadSteps tiles downhill from start toward goal to produce a clean corner-rounding waypoint
+  let curC = sc;
+  let curR = sr;
+  const steps = navDist[startIdx];
+  for (let step = 0; step < lookaheadSteps; step++) {
+    const curD = navDist[curR * cols + curC];
+    if (curD <= 0) break;
+    let bestC = curC;
+    let bestR = curR;
+    let bestScore = curD;
+    for (let d = 0; d < NAV_DIRS.length; d++) {
+      const dc = NAV_DIRS[d][0];
+      const dr = NAV_DIRS[d][1];
+      const nc = curC + dc;
+      const nr = curR + dr;
+      if (nc <= 0 || nc >= cols - 1 || nr <= 0 || nr >= rows - 1) continue;
+      if (dc !== 0 && dr !== 0) {
+        if (isSolidTile(tiles[curR * cols + nc]) || isSolidTile(tiles[nr * cols + curC])) continue;
+      }
+      const nd = navDist[nr * cols + nc];
+      if (nd >= 0 && nd < bestScore) {
+        bestScore = nd;
+        bestC = nc;
+        bestR = nr;
+      }
+    }
+    if (bestC === curC && bestR === curR) break;
+    curC = bestC;
+    curR = bestR;
+  }
+
+  const wp = tileToWorld(curC, curR, tileSize);
+  return { x: wp.x, y: wp.y, blocked: true, pathDist: steps * tileSize };
 }

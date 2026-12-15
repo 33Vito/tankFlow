@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { BOSS_HP_PER_RAIDER } from '../src/core/archetypes.js';
 import { createSimulation, runMatch } from '../src/core/engine.js';
 import { MODE_IDS } from '../src/core/modes.js';
 import { BUILTIN_STRATEGY_IDS } from '../src/strategies/index.js';
@@ -221,7 +222,7 @@ describe('All 5 Game Modes (FFA, KOTH, CTF, Battle Royale, Boss Raid)', () => {
     );
   });
 
-  it('Boss Raid (1v5): scales Boss (r=28, 120*N HP, armor), triggers Phase 2 Enrage Nova, and supports both Raider-win & Boss-win', () => {
+  it('Boss Raid (1v5): scales Boss (r=28, BOSS_HP_PER_RAIDER*N HP, armor), triggers Phase 2 Enrage Nova, and supports both Raider-win & Boss-win', () => {
     // 1. Verify Boss stats, Phase 2 Enrage Nova, and Raider victory
     const raidSim = createSimulation({
       seed: 'boss-raid-verify',
@@ -236,7 +237,11 @@ describe('All 5 Game Modes (FFA, KOTH, CTF, Battle Royale, Boss Raid)', () => {
     assert.ok(boss0, 'Expected a designated Boss tank');
     assert.equal(boss0.strategyId, 'threat-minimax');
     assert.equal(boss0.radius, 28);
-    assert.equal(boss0.maxHp, 120 * 5, 'Boss maxHp should be 120 * 5 raiders = 600');
+    assert.equal(
+      boss0.maxHp,
+      BOSS_HP_PER_RAIDER * 5,
+      `Boss maxHp should be ${BOSS_HP_PER_RAIDER} * 5 raiders = ${BOSS_HP_PER_RAIDER * 5}`
+    );
     assert.equal(snap0.tanks.filter((t) => t.teamId === 'raiders').length, 5);
     assert.equal(snap0.tanks.filter((t) => t.teamId === 'raiders')[0].lives, 2);
 

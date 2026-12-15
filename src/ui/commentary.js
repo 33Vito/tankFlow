@@ -7,7 +7,12 @@
 
 import { TICK_RATE } from '../core/constants.js';
 import { getMapPreset } from '../core/maps.js';
-import { getGameMode } from '../core/modes.js';
+import {
+  BOSS_NOVA_BOLTS,
+  CTF_CAPTURES_TO_WIN,
+  KOTH_TARGET_SCORE,
+  getGameMode,
+} from '../core/modes.js';
 import { MUTATOR_REGISTRY } from '../core/mutators.js';
 
 /**
@@ -218,7 +223,7 @@ export function buildCommentaryLog(eventLog, tankRoster, context = {}) {
         timeLabel,
         kind: 'boss',
         badge: 'ENRAGE P2',
-        text: `${bossName} drops below 50% HP — PHASE 2 ENRAGE! 12-bolt Radial Bullet-Hell Nova unlocked!`,
+        text: `${bossName} drops below 50% HP — PHASE 2 ENRAGE! ${BOSS_NOVA_BOLTS}-bolt Radial Bullet-Hell Nova unlocked!`,
         accentColor: '#FF1744',
         priority: 4,
       });
@@ -442,10 +447,10 @@ export function buildCommentaryLog(eventLog, tankRoster, context = {}) {
       } else if (ev.reason === 'ctf_capture_limit') {
         badge = 'CTF WIN';
         col = ev.winnerTeam === 'cyan' ? '#00F5FF' : '#FF1744';
-        text = `${String(ev.winnerTeam || '').toUpperCase()} TEAM captures 3 Energy Cores in ${timeLabel}!`;
+        text = `${String(ev.winnerTeam || '').toUpperCase()} TEAM captures ${CTF_CAPTURES_TO_WIN} Energy Cores in ${timeLabel}!`;
       } else if (ev.reason === 'koth_score_limit') {
         badge = 'HILL KING';
-        text = `${winnerName} reaches 600 Hill Points at ${timeLabel} to claim the Crown!`;
+        text = `${winnerName} reaches ${KOTH_TARGET_SCORE} Hill Points at ${timeLabel} to claim the Crown!`;
       } else if (ev.reason === 'last_standing' && winnerName) {
         const clutchNote =
           winnerHp > 0 && winnerHp <= 25

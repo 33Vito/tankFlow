@@ -9,7 +9,7 @@
 import { DEFAULT_FOG_RADIUS, DT, TICK_RATE } from '../core/constants.js';
 import { ARCHETYPE_REGISTRY, STANDARD_ARCHETYPE } from '../core/archetypes.js';
 import { getMapPreset, MAP_PRESETS } from '../core/maps.js';
-import { getGameMode, listGameModes } from '../core/modes.js';
+import { BR_KILL_SIPHON_HP, getGameMode, listGameModes } from '../core/modes.js';
 import { MUTATOR_IDS, MUTATOR_REGISTRY, resolveActiveMutators } from '../core/mutators.js';
 import { getSpecialSpec, getWeaponSpec } from '../core/weapons.js';
 import {
@@ -24,7 +24,8 @@ import {
   listStrategies,
 } from '../strategies/index.js';
 import { buildCommentaryLog, extractHighlightPins, formatTickTime } from './commentary.js';
-import { getBrainExplainer } from './explainers.js';
+import { getArchetypeStatBounds, getBrainExplainer } from './explainers.js';
+import { renderIcon } from './icons.js';
 import { createArenaRenderer } from './renderer.js';
 import { renderArchetypeSvg } from './silhouettes.js';
 import { createMatchSession } from './timeline.js';
@@ -94,8 +95,18 @@ function initApp() {
 
   // Header & Mode Strip controls
   const topbarEl = /** @type {HTMLElement | null} */ (document.querySelector('.topbar'));
+  const topbarControlsHostEl = /** @type {HTMLElement | null} */ (document.getElementById('topbar-controls-host'));
+  const stageDeckHostEl = /** @type {HTMLElement | null} */ (document.getElementById('stage-deck-host'));
+  const modeStripBarEl = /** @type {HTMLElement | null} */ (document.getElementById('mode-strip-bar'));
+  const configBarEl = /** @type {HTMLElement | null} */ (document.getElementById('config-bar'));
+  const mindrayBarEl = /** @type {HTMLElement | null} */ (document.getElementById('mindray-bar'));
+  const playbackDeckEl = /** @type {HTMLElement | null} */ (document.getElementById('playback-deck'));
+
   const settingsToggleBtn = /** @type {HTMLButtonElement | null} */ (
     document.getElementById('settings-toggle-btn')
+  );
+  const focusModeBtn = /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('focus-mode-btn')
   );
   const modePillsEl = /** @type {HTMLElement} */ (document.getElementById('mode-pills'));
   const bossPickerGroupEl = /** @type {HTMLElement} */ (document.getElementById('boss-picker-group'));
@@ -104,6 +115,20 @@ function initApp() {
   const mutatorsQuickBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mutators-quick-btn'));
   const mutatorChipsEl = /** @type {HTMLElement} */ (document.getElementById('mutator-chips'));
   const mutatorsClearBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mutators-clear-btn'));
+
+  // Mobile Bottom Sheet & Quick Action Bar + Focus Mode HUD
+  const controlsSheetBackdropEl = /** @type {HTMLElement | null} */ (document.getElementById('controls-sheet-backdrop'));
+  const controlsSheetEl = /** @type {HTMLElement | null} */ (document.getElementById('controls-sheet'));
+  const controlsSheetBodyEl = /** @type {HTMLElement | null} */ (document.getElementById('controls-sheet-body'));
+  const sheetCloseBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('sheet-close-btn'));
+  const mobilePlayBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mobile-play-btn'));
+  const mobileSpeedBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mobile-speed-btn'));
+  const mobileRaysBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mobile-rays-btn'));
+  const mobileControlsBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mobile-controls-btn'));
+  const focusPlayBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('focus-play-btn'));
+  const focusSpeedBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('focus-speed-btn'));
+  const focusClockEl = /** @type {HTMLElement | null} */ (document.getElementById('focus-clock'));
+  const focusExitBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('focus-exit-btn'));
 
   const mapSelect = /** @type {HTMLSelectElement} */ (document.getElementById('map-select'));
   const seedInput = /** @type {HTMLInputElement} */ (document.getElementById('seed-input'));
@@ -119,11 +144,18 @@ function initApp() {
   // Arena status bar & Mode HUD banner
   const statusModeEl = /** @type {HTMLElement} */ (document.getElementById('status-mode'));
   const statusMapEl = /** @type {HTMLElement} */ (document.getElementById('status-map'));
+  const statusMapNameEl = /** @type {HTMLElement | null} */ (document.getElementById('status-map-name'));
+  const statusMapSeedEl = /** @type {HTMLElement | null} */ (document.getElementById('status-map-seed'));
   const statusMutatorsEl = /** @type {HTMLElement} */ (document.getElementById('status-mutators'));
   const statusClockEl = /** @type {HTMLElement} */ (document.getElementById('status-clock'));
+  const statusClockElapsedEl = /** @type {HTMLElement | null} */ (document.getElementById('status-clock-elapsed'));
+  const statusClockMaxEl = /** @type {HTMLElement | null} */ (document.getElementById('status-clock-max'));
+  const statusClockTickEl = /** @type {HTMLElement | null} */ (document.getElementById('status-clock-tick'));
   const statusAliveEl = /** @type {HTMLElement} */ (document.getElementById('status-alive'));
   const statusHashEl = /** @type {HTMLElement} */ (document.getElementById('status-hash'));
   const modeBannerEl = /** @type {HTMLElement} */ (document.getElementById('mode-banner'));
+  const explainerModeBadgeEl = /** @type {HTMLElement | null} */ (document.getElementById('explainer-mode-badge'));
+  const brainLabIntroCopyEl = /** @type {HTMLElement | null} */ (document.getElementById('brain-lab-intro-copy'));
 
   // Mind-Ray bar
   const mrAllBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mr-all-btn'));
@@ -187,6 +219,16 @@ function initApp() {
   let speed = 1;
   let showIntentLabels = true;
   let killCamEnabled = true;
+  let focusModeActive = false;
+  let sheetOpen = false;
+  let usingMobileSheet = false;
+  /** @type {HTMLElement | null} */
+  let lastSheetOpener = null;
+
+  const mobileSheetMq =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 600px) and (orientation: portrait)')
+      : null;
 
   let selectedMode = 'battle-royale';
   /** @type {Set<string>} */
@@ -278,9 +320,9 @@ function initApp() {
       `;
     }).join('');
 
-    // Map selects (6 presets including Reactor Foundry & Warp Nexus)
+    // Map selects (6 presets including Reactor Foundry & Warp Nexus — text-only, zero emoji)
     mapSelect.innerHTML = MAP_PRESETS.map(
-      (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.hasHazards ? ' ⚡' : ''}</option>`
+      (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.hasHazards ? ' [Hazards]' : ''}</option>`
     ).join('');
 
     tourneyMapEl.innerHTML =
@@ -304,6 +346,7 @@ function initApp() {
         return `
           <label class="tourney-roster-chip" style="--chip-color:${escapeHtml(col)}">
             <input type="checkbox" value="${escapeHtml(s.id)}" checked />
+            <span class="check-box" aria-hidden="true"></span>
             <span class="chip-dot"></span>
             <span>${escapeHtml(s.name)}</span>
           </label>
@@ -316,7 +359,9 @@ function initApp() {
 
   function renderModeAndMutatorControls() {
     for (const btn of modePillsEl.querySelectorAll('[data-mode-id]')) {
-      btn.classList.toggle('is-active', btn.getAttribute('data-mode-id') === selectedMode);
+      const isActive = btn.getAttribute('data-mode-id') === selectedMode;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
 
     bossPickerGroupEl.hidden = selectedMode !== 'boss-raid';
@@ -324,7 +369,9 @@ function initApp() {
 
     for (const chip of mutatorChipsEl.querySelectorAll('[data-mut-id]')) {
       const id = chip.getAttribute('data-mut-id');
-      chip.classList.toggle('is-on', id ? selectedMutators.has(id) : false);
+      const isOn = id ? selectedMutators.has(id) : false;
+      chip.classList.toggle('is-on', isOn);
+      chip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     }
 
     mutatorsQuickBtn.textContent =
@@ -342,6 +389,7 @@ function initApp() {
         return `
           <label class="roster-option" style="--chip-color:${escapeHtml(col)}">
             <input type="checkbox" value="${escapeHtml(s.id)}" ${checked ? 'checked' : ''} />
+            <span class="check-box" aria-hidden="true"></span>
             <span class="chip-dot"></span>
             <span class="roster-option-name">${escapeHtml(s.name)}</span>
             <span class="roster-option-paradigm">${escapeHtml(arch ? arch.codename : s.paradigm)}</span>
@@ -352,17 +400,134 @@ function initApp() {
     rosterToggleBtn.textContent = `Roster (${selectedRoster.length})`;
   }
 
-  function setSettingsOpen(open) {
+  function syncMobileSheetHosting() {
+    const shouldUseSheet = Boolean(mobileSheetMq && mobileSheetMq.matches);
+    if (shouldUseSheet === usingMobileSheet) return;
+    usingMobileSheet = shouldUseSheet;
+
+    if (shouldUseSheet) {
+      if (controlsSheetBodyEl) {
+        if (modeStripBarEl) controlsSheetBodyEl.appendChild(modeStripBarEl);
+        if (configBarEl) controlsSheetBodyEl.appendChild(configBarEl);
+        if (playbackDeckEl) controlsSheetBodyEl.appendChild(playbackDeckEl);
+        if (mindrayBarEl) controlsSheetBodyEl.appendChild(mindrayBarEl);
+      }
+      topbarEl?.classList.remove('is-settings-open');
+      setSheetOpen(false);
+    } else {
+      setSheetOpen(false);
+      if (topbarControlsHostEl) {
+        if (modeStripBarEl) topbarControlsHostEl.appendChild(modeStripBarEl);
+        if (configBarEl) topbarControlsHostEl.appendChild(configBarEl);
+      }
+      if (stageDeckHostEl) {
+        if (mindrayBarEl) stageDeckHostEl.appendChild(mindrayBarEl);
+        if (playbackDeckEl) stageDeckHostEl.appendChild(playbackDeckEl);
+      }
+    }
+    requestAnimationFrame(() => renderer.resize());
+  }
+
+  function setSheetOpen(open, opener = null) {
+    sheetOpen = Boolean(open && usingMobileSheet);
+    if (sheetOpen && opener) lastSheetOpener = opener;
+    if (controlsSheetEl) controlsSheetEl.hidden = !sheetOpen;
+    if (controlsSheetBackdropEl) controlsSheetBackdropEl.hidden = !sheetOpen;
+    document.body.classList.toggle('is-sheet-open', sheetOpen);
+    settingsToggleBtn?.setAttribute('aria-expanded', sheetOpen ? 'true' : 'false');
+    mobileControlsBtn?.setAttribute('aria-expanded', sheetOpen ? 'true' : 'false');
+    if (!sheetOpen) {
+      rosterPopover.hidden = true;
+      rosterToggleBtn.setAttribute('aria-expanded', 'false');
+      if (lastSheetOpener && opener === null) {
+        lastSheetOpener.focus?.();
+        lastSheetOpener = null;
+      }
+    }
+  }
+
+  function setSettingsOpen(open, opener = null) {
+    if (usingMobileSheet) {
+      setSheetOpen(open, opener);
+      return;
+    }
     if (!topbarEl || !settingsToggleBtn) return;
     topbarEl.classList.toggle('is-settings-open', open);
     settingsToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (!open) {
       rosterPopover.hidden = true;
+      rosterToggleBtn.setAttribute('aria-expanded', 'false');
     }
     renderer.resize();
   }
 
+  function applyFocusModeState(active) {
+    focusModeActive = Boolean(active);
+    if (focusModeActive && activeTab !== 'arena') {
+      switchTab('arena');
+    }
+    if (focusModeActive) {
+      setSheetOpen(false);
+    }
+    document.body.classList.toggle('is-focus-mode', focusModeActive);
+    if (focusModeBtn) {
+      focusModeBtn.setAttribute('aria-pressed', focusModeActive ? 'true' : 'false');
+      focusModeBtn.setAttribute(
+        'aria-label',
+        focusModeActive ? 'Exit fullscreen focus mode' : 'Enter fullscreen focus mode'
+      );
+      focusModeBtn.innerHTML = `${renderIcon(focusModeActive ? 'compress' : 'expand', { size: 14 })}<span class="btn-label-desktop">${focusModeActive ? 'Exit' : 'Focus'}</span>`;
+    }
+    requestAnimationFrame(() => renderer.resize());
+    setTimeout(() => renderer.resize(), 120);
+  }
+
+  function setFocusMode(active) {
+    const next = Boolean(active);
+    applyFocusModeState(next);
+    try {
+      if (next) {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          const p = document.documentElement.requestFullscreen();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch {
+      // CSS-only Focus Mode fallback already active
+    }
+  }
+
+  function cyclePlaybackSpeed() {
+    const idx = SPEED_OPTIONS.indexOf(speed);
+    const next = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
+    speed = next;
+    syncSpeedControls();
+  }
+
+  function syncSpeedControls() {
+    for (const b of speedGroupEl.querySelectorAll('.speed-btn')) {
+      const active = Number(b.getAttribute('data-speed')) === speed;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (mobileSpeedBtn) {
+      mobileSpeedBtn.textContent = `${speed}x`;
+      mobileSpeedBtn.setAttribute('aria-label', `Playback speed ${speed}x, tap to cycle`);
+    }
+    if (focusSpeedBtn) {
+      focusSpeedBtn.textContent = `${speed}x`;
+      focusSpeedBtn.setAttribute('aria-label', `Playback speed ${speed}x, tap to cycle`);
+    }
+  }
+
   function switchTab(nextTab) {
+    if (focusModeActive && nextTab !== 'arena') {
+      setFocusMode(false);
+    }
+    if (sheetOpen) setSheetOpen(false);
     activeTab = nextTab;
     for (const btn of tabButtons) {
       const target = btn.getAttribute('data-tab-target');
@@ -373,6 +538,7 @@ function initApp() {
       const id = panel.getAttribute('data-tab-panel');
       panel.hidden = id !== activeTab;
     }
+    window.scrollTo({ top: 0, behavior: 'instant' });
     if (activeTab === 'arena') {
       requestAnimationFrame(() => renderer.resize());
     }
@@ -521,31 +687,40 @@ function initApp() {
 
   function updatePlayPauseButton() {
     const isEnd = session && session.isAtEnd();
+    let iconName = 'play';
+    let label = 'Play';
+    let aria = 'Play match';
     if (isEnd && !playing) {
-      playPauseBtn.textContent = '↻ Replay';
-      playPauseBtn.setAttribute('aria-label', 'Replay match');
+      iconName = 'restart';
+      label = 'Replay';
+      aria = 'Replay match';
     } else if (playing) {
-      playPauseBtn.textContent = '❚❚ Pause';
-      playPauseBtn.setAttribute('aria-label', 'Pause match');
-    } else {
-      playPauseBtn.textContent = '▶ Play';
-      playPauseBtn.setAttribute('aria-label', 'Play match');
+      iconName = 'pause';
+      label = 'Pause';
+      aria = 'Pause match';
     }
-    playPauseBtn.classList.toggle('is-playing', playing);
+    const html = `${renderIcon(iconName, { size: 13 })}<span>${label}</span>`;
+    for (const btn of [playPauseBtn, mobilePlayBtn, focusPlayBtn]) {
+      if (!btn) continue;
+      btn.innerHTML = html;
+      btn.setAttribute('aria-label', aria);
+      btn.classList.toggle('is-playing', playing);
+    }
   }
 
-  // --- Mind-Ray Toggle Strip ---
+  // --- Mind-Ray Toggle Strip (updates existing chips in-place so dblclick Spotlight works cleanly) ---
   function renderMindRayToggleStrip() {
     const snap = session.getCurrentFrame().snapshot;
-    mindRayTogglesEl.innerHTML = snap.tanks
-      .map((t, idx) => {
-        const active = enabledMindRays.has(t.id);
-        const spot = spotlightTankId === t.id;
-        return `
+    const sig = snap.tanks.map((t) => `${t.id}:${t.color}`).join('|');
+    if (mindRayTogglesEl.dataset.rosterSig !== sig) {
+      mindRayTogglesEl.dataset.rosterSig = sig;
+      mindRayTogglesEl.innerHTML = snap.tanks
+        .map((t, idx) => `
           <button
             type="button"
-            class="mr-chip${active ? ' is-on' : ''}${spot ? ' is-spot' : ''}${!t.alive ? ' is-ko' : ''}"
+            class="mr-chip"
             data-mr-tank="${escapeHtml(t.id)}"
+            aria-pressed="false"
             style="--chip-color:${escapeHtml(t.color)}"
             title="Click to toggle ${escapeHtml(t.name)} Mind-Ray • Shift+Click or double-click to Spotlight (Key ${idx + 1})"
           >
@@ -553,12 +728,33 @@ function initApp() {
             <span class="chip-dot"></span>
             <span class="mr-name">${escapeHtml(t.name)}</span>
           </button>
-        `;
-      })
-      .join('');
+        `)
+        .join('');
+    }
+
+    for (const chip of mindRayTogglesEl.querySelectorAll('[data-mr-tank]')) {
+      const id = chip.getAttribute('data-mr-tank');
+      const tk = snap.tanks.find((t) => t.id === id);
+      if (!tk) continue;
+      const active = enabledMindRays.has(tk.id);
+      const spot = spotlightTankId === tk.id;
+      chip.classList.toggle('is-on', active);
+      chip.classList.toggle('is-spot', spot);
+      chip.classList.toggle('is-ko', !tk.alive);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
 
     mrLabelsBtn.textContent = showIntentLabels ? 'Intents: ON' : 'Intents: OFF';
     mrLabelsBtn.classList.toggle('is-active', showIntentLabels);
+    mrLabelsBtn.setAttribute('aria-pressed', showIntentLabels ? 'true' : 'false');
+
+    if (mobileRaysBtn) {
+      const n = enabledMindRays.size;
+      const total = snap.tanks.length;
+      const rayTxt = n === 0 ? 'Rays: 0' : n === total ? 'Rays: All' : `Rays: ${n}`;
+      mobileRaysBtn.innerHTML = `${renderIcon('ray', { size: 14 })}<span>${rayTxt}</span>`;
+      mobileRaysBtn.classList.toggle('is-active', n > 0);
+    }
   }
 
   function toggleBrainMindRay(tankId, solo = false) {
@@ -691,10 +887,10 @@ function initApp() {
         <div class="boss-hud">
           <div class="boss-hud-top">
             <span class="boss-hud-title">
-              <span>★ ${escapeHtml(boss?.codename || boss?.name || 'APEX BOSS')}</span>
-              <span class="boss-phase-pill${phase >= 2 ? ' is-enraged' : ''}">${phase >= 2 ? '☢ PHASE 2 ENRAGE' : 'PHASE 1'}</span>
+              <span class="hud-inline">${renderIcon('star', { size: 12 })}<span>${escapeHtml(boss?.codename || boss?.name || 'APEX BOSS')}</span></span>
+              <span class="boss-phase-pill${phase >= 2 ? ' is-enraged' : ''}">${phase >= 2 ? `${renderIcon('hazard', { size: 11 })}<span>P2 ENRAGE</span>` : 'PHASE 1'}</span>
             </span>
-            <span class="mono">${Math.ceil(hp)} / ${maxHp} HP${novaSec} • ♥ ${lives} RAIDER LIVES</span>
+            <span class="mono hud-inline">${Math.ceil(hp)}/${maxHp} HP<span class="hide-compact">${novaSec}</span> • ${renderIcon('shield', { size: 11 })}<span>${lives}</span><span class="hide-compact"> LIVES</span></span>
           </div>
           <div class="boss-hp-rail">
             <div class="boss-hp-fill" style="width:${pct.toFixed(1)}%"></div>
@@ -710,9 +906,9 @@ function initApp() {
       const rState = rCore ? String(rCore.state).toUpperCase() : 'HOME';
       modeBannerEl.innerHTML = `
         <div class="ctf-hud">
-          <span class="ctf-team-cyan">◈ CYAN: ${sc.cyan} <small>(CORE ${escapeHtml(cState)})</small></span>
+          <span class="ctf-team-cyan hud-inline">${renderIcon('diamond', { size: 11 })}<span>CYAN ${sc.cyan}</span><small>(${escapeHtml(cState)})</small></span>
           <span class="ctf-score-center">FIRST TO ${ms.capturesToWin || 3}</span>
-          <span class="ctf-team-crimson"><small>(CORE ${escapeHtml(rState)})</small> CRIMSON: ${sc.crimson} ◈</span>
+          <span class="ctf-team-crimson hud-inline"><small>(${escapeHtml(rState)})</small><span>CRIMSON ${sc.crimson}</span>${renderIcon('diamond', { size: 11 })}</span>
         </div>
       `;
     } else if (snap.gameMode === 'koth' && ms.hill) {
@@ -728,28 +924,28 @@ function initApp() {
           leader = t;
         }
       }
-      const statusTxt = hill.contested
-        ? '⚔ HILL CONTESTED'
+      const statusHtml = hill.contested
+        ? `${renderIcon('crossed', { size: 12 })}<span>CONTESTED</span>`
         : owner
-          ? `👑 ${owner.name.toUpperCase()} HOLDING`
-          : 'HILL OPEN';
+          ? `${renderIcon('crown', { size: 12 })}<span>${escapeHtml(owner.name.toUpperCase())}<span class="hide-compact"> HOLDING</span></span>`
+          : '<span>HILL OPEN</span>';
       modeBannerEl.innerHTML = `
         <div class="koth-hud">
-          <span style="color:${escapeHtml(owner?.color || '#39FF14')}">${escapeHtml(statusTxt)}</span>
-          <span>LEADER: ${escapeHtml(leader?.name || '—')} (${Math.max(0, topScore)}/${ms.targetScore || 600})</span>
-          <span style="color:var(--neon-cyan)">SHIFT IN ${shiftSec}s</span>
+          <span class="hud-inline" style="color:${escapeHtml(owner?.color || '#39FF14')}">${statusHtml}</span>
+          <span><span class="hide-compact">LEADER: </span>${escapeHtml(leader?.name || '—')} ${Math.max(0, topScore)}/${ms.targetScore || 600}</span>
+          <span style="color:var(--neon-cyan)">SHIFT ${shiftSec}s</span>
         </div>
       `;
     } else if (snap.gameMode === 'battle-royale') {
       const phase = ms.stormPhase || 0;
       const nextDrop = ms.supplyDrops?.[0];
-      const dropTxt = nextDrop
-        ? `◈ SUPPLY DROP IN ${(nextDrop.ticksLeft / TICK_RATE).toFixed(1)}s`
-        : 'KILL SIPHON +25 HP & FULL AMMO';
+      const dropHtml = nextDrop
+        ? `${renderIcon('diamond', { size: 11 })}<span>DROP ${(nextDrop.ticksLeft / TICK_RATE).toFixed(1)}s</span>`
+        : `<span>SIPHON +${BR_KILL_SIPHON_HP} HP<span class="hide-compact"> &amp; FULL AMMO</span></span>`;
       modeBannerEl.innerHTML = `
         <div class="br-hud">
-          <span style="color:#FF6A00">◆ BATTLE ROYALE • ${phase === 0 ? 'PRE-STORM' : `STORM PHASE ${phase}/3`}</span>
-          <span style="color:#FFD700">${escapeHtml(dropTxt)}</span>
+          <span class="hud-inline" style="color:#FF6A00">${renderIcon('diamond', { size: 10 })}<span><span class="hide-compact">BATTLE ROYALE • </span>${phase === 0 ? 'PRE-STORM' : `STORM P${phase}/3`}</span></span>
+          <span class="hud-inline" style="color:#FFD700">${dropHtml}</span>
         </div>
       `;
     }
@@ -764,9 +960,9 @@ function initApp() {
     const ms = snap.modeState || {};
 
     const aliveCount = snap.tanks.filter((t) => t.alive).length;
-    scoreboardAlivePillEl.textContent =
+    scoreboardAlivePillEl.innerHTML =
       mode === 'boss-raid'
-        ? `BOSS P${ms.bossPhase || 1} • ♥${ms.raiderLivesRemaining ?? 0}`
+        ? `<span class="hud-inline">BOSS P${ms.bossPhase || 1} • ${renderIcon('shield', { size: 11 })}${ms.raiderLivesRemaining ?? 0}</span>`
         : `${aliveCount}/${snap.tanks.length} ALIVE`;
 
     // Mode-aware ranking
@@ -826,19 +1022,19 @@ function initApp() {
             ? `${Math.ceil(t.hp)}+${Math.ceil(shield)}`
             : `${Math.ceil(t.hp)} HP`;
 
-        // Mode-specific badge pill
+        // Mode-specific badge pill (zero emoji, crisp inline SVGs)
         let modePill = `<span class="score-kills" title="Eliminations">${t.kills} KO</span>`;
         if (mode === 'koth') {
           const pts = ms.scores?.[t.id] ?? t.score ?? 0;
           modePill = `<span class="score-mode-pill" title="Hill Points">${pts} PTS</span>`;
         } else if (mode === 'ctf') {
           const teamCls = t.teamId === 'crimson' ? ' is-crimson' : '';
-          const coreFlag = t.carryingCore ? ' ◈' : '';
-          modePill = `<span class="score-mode-pill${teamCls}" title="Team & Captures">${String(t.teamId || '').slice(0, 3).toUpperCase()} ${t.captures || 0}${coreFlag}</span>`;
+          const coreFlag = t.carryingCore ? ` ${renderIcon('diamond', { size: 10 })}` : '';
+          modePill = `<span class="score-mode-pill hud-inline${teamCls}" title="Team & Captures">${String(t.teamId || '').slice(0, 3).toUpperCase()} ${t.captures || 0}${coreFlag}</span>`;
         } else if (mode === 'boss-raid') {
           modePill = t.isBoss
-            ? `<span class="score-mode-pill is-boss">★ BOSS P${t.bossPhase || 1}</span>`
-            : `<span class="score-mode-pill">♥${t.lives ?? 0}</span>`;
+            ? `<span class="score-mode-pill hud-inline is-boss">${renderIcon('star', { size: 10 })}<span>BOSS P${t.bossPhase || 1}</span></span>`
+            : `<span class="score-mode-pill hud-inline">${renderIcon('shield', { size: 10 })}<span>${t.lives ?? 0}</span></span>`;
         }
 
         // Compact ammo pips (cap 10)
@@ -921,6 +1117,8 @@ function initApp() {
                   class="mini-btn${rayOn ? ' is-on' : ''}"
                   data-action="toggle-ray"
                   data-tank-id="${escapeHtml(t.id)}"
+                  aria-pressed="${rayOn ? 'true' : 'false'}"
+                  aria-label="Toggle ${escapeHtml(t.name)} Mind-Ray overlay"
                   title="Toggle Mind-Ray overlay"
                 >${rayOn ? 'Ray ON' : 'Ray OFF'}</button>
                 <button
@@ -929,6 +1127,7 @@ function initApp() {
                   data-action="inspect-brain"
                   data-strategy-id="${escapeHtml(t.strategyId)}"
                   data-tank-id="${escapeHtml(t.id)}"
+                  aria-label="Inspect ${escapeHtml(t.name)} brain and archetype"
                   title="How this brain & archetype work"
                 >?</button>
               </div>
@@ -939,11 +1138,8 @@ function initApp() {
       .join('');
   }
 
-  // --- Shared Overdrive Archetype Stat & Loadout Markup ---
+  // --- Shared Overdrive Archetype Stat & Loadout Markup (100% Registry-Driven) ---
   function renderArchetypeDetailsMarkup(info) {
-    const hpPct = Math.min(100, Math.round((info.stats.hp / 160) * 100));
-    const spdPct = Math.min(100, Math.round((info.stats.speed / 200) * 100));
-
     return `
       <div class="stat-bars-grid">
         <div class="stat-bar-item">
@@ -951,15 +1147,15 @@ function initApp() {
           <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.sizePct}%"></div></div>
         </div>
         <div class="stat-bar-item">
-          <div class="stat-bar-head"><span>ARMOR HP</span><strong>${info.stats.hp}</strong></div>
-          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${hpPct}%"></div></div>
+          <div class="stat-bar-head"><span>ARMOR HP</span><strong>${info.stats.hp}${info.stats.armorPct > 0 ? ` (${info.stats.armorPct}% DR)` : ''}</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.hpPct}%"></div></div>
         </div>
         <div class="stat-bar-item">
-          <div class="stat-bar-head"><span>TOP SPEED</span><strong>${info.stats.speed}</strong></div>
-          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${spdPct}%"></div></div>
+          <div class="stat-bar-head"><span>TOP SPEED</span><strong>${info.stats.speed} px/s</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.speedPct}%"></div></div>
         </div>
         <div class="stat-bar-item">
-          <div class="stat-bar-head"><span>BURST</span><strong>${info.stats.burstPct}%</strong></div>
+          <div class="stat-bar-head"><span>FIREPOWER</span><strong>${info.stats.maxAmmo} clip</strong></div>
           <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.burstPct}%"></div></div>
         </div>
       </div>
@@ -985,9 +1181,10 @@ function initApp() {
     `;
   }
 
-  // --- "How This Brain Thinks" Sidebar Panel ---
+  // --- "How This Brain Thinks" Sidebar Panel (reflects live archetype / Boss / Parity) ---
   function renderExplainerPanel() {
     const snap = session.getCurrentFrame().snapshot;
+    const parityActive = Array.isArray(snap.activeMutators) && snap.activeMutators.includes('parity-classic');
     /** @type {Map<string, any>} */
     const uniqueStrats = new Map();
     for (const t of snap.tanks) {
@@ -1002,6 +1199,7 @@ function initApp() {
             type="button"
             class="exp-tab${active ? ' is-active' : ''}"
             data-exp-strat="${escapeHtml(t.strategyId)}"
+            aria-pressed="${active ? 'true' : 'false'}"
             style="--chip-color:${escapeHtml(t.color)}"
           >
             <span class="chip-dot"></span>
@@ -1012,9 +1210,23 @@ function initApp() {
       .join('');
 
     const tankMeta = uniqueStrats.get(selectedExplainerId);
-    const info = getBrainExplainer(selectedExplainerId, tankMeta);
-    const arch = ARCHETYPE_REGISTRY[info.id] || STANDARD_ARCHETYPE;
-    const svg = renderArchetypeSvg(info.hullShape, arch.palette, { size: 42, radius: info.radius });
+    const info = getBrainExplainer(selectedExplainerId, tankMeta, {
+      liveTank: tankMeta,
+      parityClassic: parityActive,
+    });
+    const svg = renderArchetypeSvg(info.hullShape, info.palette, {
+      size: 42,
+      radius: info.radius,
+      isBoss: info.isBoss,
+    });
+
+    if (explainerModeBadgeEl) {
+      explainerModeBadgeEl.textContent = info.isBoss
+        ? 'APEX BOSS'
+        : parityActive
+          ? 'CLASSIC PARITY'
+          : 'OVERDRIVE ARCHETYPE';
+    }
 
     explainerBodyEl.innerHTML = `
       <div class="exp-header" style="--brain-color:${escapeHtml(info.color)}">
@@ -1038,13 +1250,14 @@ function initApp() {
           class="btn btn-ghost btn-sm"
           data-action="spotlight-strat"
           data-strategy-id="${escapeHtml(info.id)}"
-        >Spotlight Ray</button>
+        >${renderIcon('ray', { size: 13 })}<span>Spotlight</span></button>
       </div>
 
       <div style="--brain-color:${escapeHtml(info.color)}">
         ${renderArchetypeDetailsMarkup(info)}
       </div>
 
+      <div class="exp-section-label">How the Algorithm Plays It</div>
       <p class="exp-summary">${escapeHtml(info.summary)}</p>
 
       <div class="exp-legend">
@@ -1063,11 +1276,11 @@ function initApp() {
 
       <div class="exp-tradeoffs">
         <div class="tradeoff-box is-pro">
-          <span class="tradeoff-label">Counterplay Strength</span>
+          <span class="tradeoff-label">Strengths</span>
           <p>${escapeHtml(info.strength)}</p>
         </div>
         <div class="tradeoff-box is-con">
-          <span class="tradeoff-label">Vulnerable To</span>
+          <span class="tradeoff-label">Weaknesses</span>
           <p>${escapeHtml(info.blindSpot)}</p>
         </div>
       </div>
@@ -1078,13 +1291,19 @@ function initApp() {
     `;
   }
 
-  // --- Full Overdrive Brain Lab Tab ---
+  // --- Full Overdrive Brain Lab Tab (100% Registry-Driven) ---
   function renderBrainLab() {
+    if (brainLabIntroCopyEl) {
+      const bounds = getArchetypeStatBounds();
+      const ratio = (bounds.maxRadius / Math.max(1, bounds.minRadius)).toFixed(1);
+      brainLabIntroCopyEl.innerHTML =
+        `In <strong>tankFlow: OVERDRIVE</strong>, all 6 computer science paradigms pilot asymmetric hulls read live from the archetype registry (spanning <strong>${ratio}×</strong> hitbox size from <code>r=${bounds.minRadius}px</code> to <code>r=${bounds.maxRadius}px</code>), fire signature weapons from the weapon registry, and trigger cooldown specials projected live via <strong>Mind-Ray overlays</strong>. Toggle <strong>Classic Parity</strong> anytime for equal-hardware benchmarks.`;
+    }
+
     brainLabGridEl.innerHTML = strategies
       .map((m) => {
         const info = getBrainExplainer(m.id, m);
-        const arch = ARCHETYPE_REGISTRY[m.id] || STANDARD_ARCHETYPE;
-        const svg = renderArchetypeSvg(info.hullShape, arch.palette, { size: 46, radius: info.radius });
+        const svg = renderArchetypeSvg(info.hullShape, info.palette, { size: 46, radius: info.radius });
 
         return `
           <article class="brain-card" style="--brain-color:${escapeHtml(info.color)}">
@@ -1107,13 +1326,14 @@ function initApp() {
                 type="button"
                 class="btn btn-accent btn-sm"
                 data-lab-spotlight="${escapeHtml(info.id)}"
-              >Spotlight ▶</button>
+              >${renderIcon('ray', { size: 13 })}<span>Spotlight in Arena</span></button>
             </div>
             <code class="exp-formula">${escapeHtml(info.formula)}</code>
             ${renderArchetypeDetailsMarkup(info)}
+            <div class="exp-section-label">How the Algorithm Plays It</div>
             <p class="exp-summary">${escapeHtml(info.summary)}</p>
             <div class="exp-legend">
-              <div class="exp-subhead">What You See in Mind-Ray</div>
+              <div class="exp-subhead">What Its Mind-Ray Shows</div>
               ${info.mindRayLegend
                 .map(
                   (item) => `
@@ -1127,11 +1347,11 @@ function initApp() {
             </div>
             <div class="exp-tradeoffs">
               <div class="tradeoff-box is-pro">
-                <span class="tradeoff-label">Signature Strength</span>
+                <span class="tradeoff-label">Strengths</span>
                 <p>${escapeHtml(info.strength)}</p>
               </div>
               <div class="tradeoff-box is-con">
-                <span class="tradeoff-label">Natural Counter</span>
+                <span class="tradeoff-label">Weaknesses</span>
                 <p>${escapeHtml(info.blindSpot)}</p>
               </div>
             </div>
@@ -1168,8 +1388,26 @@ function initApp() {
     const aliveCount = snap.tanks.filter((t) => t.alive).length;
     statusModeEl.textContent = modeMeta.shortLabel;
     statusModeEl.style.setProperty('--mode-badge-color', modeCol);
-    statusMapEl.textContent = `${snap.mapName} • ${snap.seed}`;
-    statusClockEl.textContent = `${formatTickTime(viewTick)} / ${formatTickTime(maxTicks)} (T${viewTick})`;
+    if (statusMapNameEl && statusMapSeedEl) {
+      statusMapNameEl.textContent = snap.mapName;
+      statusMapSeedEl.textContent = ` • ${snap.seed}`;
+    } else {
+      statusMapEl.textContent = `${snap.mapName} • ${snap.seed}`;
+    }
+    statusMapEl.title = `${snap.mapName} • Seed: ${snap.seed}`;
+
+    const elapsedTxt = formatTickTime(viewTick);
+    const maxTxt = formatTickTime(maxTicks);
+    if (statusClockElapsedEl && statusClockMaxEl && statusClockTickEl) {
+      statusClockElapsedEl.textContent = elapsedTxt;
+      statusClockMaxEl.textContent = ` / ${maxTxt}`;
+      statusClockTickEl.textContent = `(T${viewTick})`;
+    } else {
+      statusClockEl.textContent = `${elapsedTxt} / ${maxTxt} (T${viewTick})`;
+    }
+    if (focusClockEl) {
+      focusClockEl.textContent = `${elapsedTxt} (T${viewTick})`;
+    }
     statusAliveEl.textContent = `${aliveCount}/${snap.tanks.length} ALIVE`;
     statusHashEl.textContent = `#${snap.stateHash.slice(0, 10)}`;
     statusHashEl.title = `Deterministic State Hash: ${snap.stateHash}`;
@@ -1258,7 +1496,7 @@ function initApp() {
       <span class="meta-pill">${state.format === 'ffa' ? `${modeLabel} Circuit` : '1v1 Round-Robin'}</span>
       <span class="meta-pill">${escapeHtml(mutLabel)}</span>
       <span class="meta-pill">${state.totalTicksSimulated.toLocaleString()} ticks</span>
-      <span class="meta-pill ${eloConserved ? 'is-ok' : ''}">Elo Σ ${state.eloSum.toFixed(1)} / ${state.expectedEloSum.toFixed(0)} ${eloConserved ? '✓' : ''}</span>
+      <span class="meta-pill hud-inline ${eloConserved ? 'is-ok' : ''}"><span>Elo Σ ${state.eloSum.toFixed(1)} / ${state.expectedEloSum.toFixed(0)}</span>${eloConserved ? renderIcon('check', { size: 12 }) : ''}</span>
       <span class="meta-pill mono">Hash ${escapeHtml(state.summaryHash.slice(0, 10))}</span>
     `;
 
@@ -1279,14 +1517,14 @@ function initApp() {
         <div class="hl-kicker">Biggest Upset</div>
         <div class="hl-value">${upsetWinner ? escapeHtml(upsetWinner.name) : '—'}</div>
         <div class="hl-sub">${upset ? `${escapeHtml(upset.mapName)} • ${escapeHtml(upset.seed)} • Upset ${(upset.upsetScore * 100).toFixed(0)}%` : 'Awaiting matches'}</div>
-        ${upset ? `<button type="button" class="btn btn-accent btn-sm hl-btn" data-replay-match-idx="${upset.index}">Watch Upset ▶</button>` : ''}
+        ${upset ? `<button type="button" class="btn btn-accent btn-sm hl-btn" data-replay-match-idx="${upset.index}">${renderIcon('play', { size: 11 })}<span>Watch Upset</span></button>` : ''}
       </div>
 
       <div class="highlight-card" style="--hl-color:#FFD700">
         <div class="hl-kicker">Fastest First Blood</div>
         <div class="hl-value">${fast ? formatTickTime(fast.fastestKillTick) : '—'}</div>
         <div class="hl-sub">${fast ? `${escapeHtml(fast.mapName)} • Won by ${escapeHtml(fastWinner?.name || 'Draw')}` : 'Awaiting matches'}</div>
-        ${fast ? `<button type="button" class="btn btn-accent btn-sm hl-btn" data-replay-match-idx="${fast.index}">Watch Match ▶</button>` : ''}
+        ${fast ? `<button type="button" class="btn btn-accent btn-sm hl-btn" data-replay-match-idx="${fast.index}">${renderIcon('play', { size: 11 })}<span>Watch Match</span></button>` : ''}
       </div>
     `;
 
@@ -1390,7 +1628,7 @@ function initApp() {
             <td class="mono">${formatTickTime(m.ticks)}</td>
             <td class="mono">${(m.upsetScore * 100).toFixed(0)}%</td>
             <td>
-              <button type="button" class="btn btn-ghost btn-sm" data-replay-match-idx="${m.index}">Replay ▶</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-replay-match-idx="${m.index}">${renderIcon('play', { size: 11 })}<span>Replay</span></button>
             </td>
           </tr>
         `;
@@ -1470,14 +1708,77 @@ function initApp() {
     }
 
     settingsToggleBtn?.addEventListener('click', () => {
-      const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
-      setSettingsOpen(!isOpen);
+      if (usingMobileSheet) {
+        setSheetOpen(!sheetOpen, settingsToggleBtn);
+      } else {
+        const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
+        setSettingsOpen(!isOpen, settingsToggleBtn);
+      }
     });
 
     mutatorsQuickBtn?.addEventListener('click', () => {
-      const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
-      setSettingsOpen(!isOpen);
+      if (usingMobileSheet) {
+        setSheetOpen(!sheetOpen, mutatorsQuickBtn);
+      } else {
+        const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
+        setSettingsOpen(!isOpen, mutatorsQuickBtn);
+      }
     });
+
+    // Mobile Bottom Sheet controls + Quick Arena Bar
+    mobileControlsBtn?.addEventListener('click', () => {
+      setSheetOpen(!sheetOpen, mobileControlsBtn);
+    });
+
+    sheetCloseBtn?.addEventListener('click', () => {
+      setSheetOpen(false);
+    });
+
+    controlsSheetBackdropEl?.addEventListener('click', () => {
+      setSheetOpen(false);
+    });
+
+    mobilePlayBtn?.addEventListener('click', () => {
+      playPauseBtn.click();
+    });
+
+    mobileSpeedBtn?.addEventListener('click', () => {
+      cyclePlaybackSpeed();
+    });
+
+    mobileRaysBtn?.addEventListener('click', () => {
+      if (enabledMindRays.size > 0) {
+        mrNoneBtn.click();
+      } else {
+        mrAllBtn.click();
+      }
+    });
+
+    // Focus / Fullscreen mode controls
+    focusModeBtn?.addEventListener('click', () => {
+      setFocusMode(!focusModeActive);
+    });
+
+    focusExitBtn?.addEventListener('click', () => {
+      setFocusMode(false);
+    });
+
+    focusPlayBtn?.addEventListener('click', () => {
+      playPauseBtn.click();
+    });
+
+    focusSpeedBtn?.addEventListener('click', () => {
+      cyclePlaybackSpeed();
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && focusModeActive) {
+        applyFocusModeState(false);
+      }
+    });
+
+    mobileSheetMq?.addEventListener?.('change', syncMobileSheetHosting);
+    window.addEventListener('resize', syncMobileSheetHosting, { passive: true });
 
     // Mode Strip 1-tap switching
     modePillsEl.addEventListener('click', (e) => {
@@ -1511,7 +1812,7 @@ function initApp() {
       renderModeAndMutatorControls();
       loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
       const labels = rolled.map((id) => MUTATOR_REGISTRY[id]?.shortLabel || id).join(' + ');
-      showToast(`🎲 Chaos Roll: ${labels}`);
+      showToast(`Chaos Roll: ${labels}`);
     });
 
     // Mutator Chips toggle
@@ -1567,6 +1868,7 @@ function initApp() {
     rosterToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       rosterPopover.hidden = !rosterPopover.hidden;
+      rosterToggleBtn.setAttribute('aria-expanded', rosterPopover.hidden ? 'false' : 'true');
     });
 
     document.addEventListener('click', (e) => {
@@ -1576,6 +1878,7 @@ function initApp() {
         e.target !== rosterToggleBtn
       ) {
         rosterPopover.hidden = true;
+        rosterToggleBtn.setAttribute('aria-expanded', 'false');
       }
     });
 
@@ -1729,8 +2032,9 @@ function initApp() {
     killcamBtn.addEventListener('click', () => {
       killCamEnabled = !killCamEnabled;
       renderer.setKillCamEnabled(killCamEnabled);
-      killcamBtn.textContent = killCamEnabled ? '🎬 Kill-Cam: ON' : '🎬 Kill-Cam: OFF';
+      killcamBtn.innerHTML = `${renderIcon('clapper', { size: 14 })}<span>Kill-Cam: ${killCamEnabled ? 'ON' : 'OFF'}</span>`;
       killcamBtn.classList.toggle('is-active', killCamEnabled);
+      killcamBtn.setAttribute('aria-pressed', killCamEnabled ? 'true' : 'false');
     });
 
     speedGroupEl.addEventListener('click', (e) => {
@@ -1739,9 +2043,7 @@ function initApp() {
       const next = Number(btn.getAttribute('data-speed'));
       if (Number.isFinite(next) && next > 0) {
         speed = next;
-        for (const b of speedGroupEl.querySelectorAll('.speed-btn')) {
-          b.classList.toggle('is-active', Number(b.getAttribute('data-speed')) === speed);
-        }
+        syncSpeedControls();
       }
     });
 
@@ -1910,6 +2212,16 @@ function initApp() {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (sheetOpen) {
+          setSheetOpen(false);
+          return;
+        }
+        if (focusModeActive) {
+          setFocusMode(false);
+          return;
+        }
+      }
       const tag = /** @type {HTMLElement | null} */ (e.target)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (activeTab !== 'arena') return;
@@ -1917,6 +2229,9 @@ function initApp() {
       if (e.code === 'Space') {
         e.preventDefault();
         playPauseBtn.click();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setFocusMode(!focusModeActive);
       } else if (e.key === 'r' || e.key === 'R') {
         restartBtn.click();
       } else if (e.key === 'ArrowRight' || e.key === '.') {
@@ -1990,7 +2305,9 @@ function initApp() {
 
   // --- Initialize & Auto-Start Wild Showcase Match (or Exact URL Replay) ---
   initControls();
+  syncSpeedControls();
   bindEvents();
+  syncMobileSheetHosting();
 
   let initialConfig;
   let fromUrl = false;

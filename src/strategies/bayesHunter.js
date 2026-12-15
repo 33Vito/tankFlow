@@ -19,6 +19,7 @@ import {
   computeLeadAim,
   evaluatePickupValue,
   findModeObjective,
+  findNavWaypoint,
   inspectRailLine,
   inspectShotLine,
   steerTowardAngle,
@@ -98,6 +99,7 @@ export function createBayesHunterStrategy() {
       const { self, arena, visibleEnemies, pickups, recentEvents, tick } = obs;
       const isRail = self.weaponId === 'laser';
       const modeObj = findModeObjective(obs);
+      const navObj = modeObj ? findNavWaypoint(arena, self.x, self.y, modeObj.x, modeObj.y) : null;
 
       if (!initializedGrid || belief.length !== arena.cols * arena.rows) {
         cols = arena.cols;
@@ -298,13 +300,24 @@ export function createBayesHunterStrategy() {
         );
         speedScale = 1.0;
         intentLabel = 'Storm Convergence';
-      } else if (modeObj && modeObj.urgency >= 0.82) {
-        desiredAngle = avoidImmediateWall(
-          arena,
-          self,
-          Math.atan2(modeObj.y - self.y, modeObj.x - self.x),
-          34
-        );
+      } else if (modeObj && navObj && (modeObj.urgency >= 0.72 || self.carryingCore)) {
+        const dHill =
+          obs.mode?.id === 'koth' && obs.mode.hill
+            ? Math.hypot(obs.mode.hill.x - self.x, obs.mode.hill.y - self.y)
+            : Infinity;
+        if (modeObj.kind === 'koth_hill' && obs.mode?.hill && dHill < obs.mode.hill.radius * 0.72) {
+          // Hold and strafe gently inside KOTH hill rim instead of kiting off the objective!
+          const toHill = Math.atan2(obs.mode.hill.y - self.y, obs.mode.hill.x - self.x);
+          desiredAngle = avoidImmediateWall(arena, self, toHill + Math.PI * 0.45, 30);
+          speedScale = 0.65;
+        } else {
+          desiredAngle = avoidImmediateWall(
+            arena,
+            self,
+            Math.atan2(navObj.y - self.y, navObj.x - self.x),
+            34
+          );
+        }
         intentLabel = `Oracle ${modeObj.label}`;
       } else if (primaryEnemy) {
         // Phantom Oracle prefers long sniper range (~260-360px) to punish slow targets!
@@ -369,9 +382,9 @@ export function createBayesHunterStrategy() {
 
       if (primaryEnemy) {
         if (isRail) {
-          // Account for 10-tick (0.33s) charge window lead!
-          const px = primaryEnemy.x + primaryEnemy.vx * 0.25;
-          const py = primaryEnemy.y + primaryEnemy.vy * 0.25;
+          // Account for locked charge window lead (tracks first 6t, locks final 4t)
+          const px = primaryEnemy.x + primaryEnemy.vx * 0.18;
+          const py = primaryEnemy.y + primaryEnemy.vy * 0.18;
           aimAngle = Math.atan2(py - self.y, px - self.x);
           interceptX = px;
           interceptY = py;

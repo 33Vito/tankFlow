@@ -30,10 +30,10 @@ export const POWERUP_REGISTRY = Object.freeze({
   heal: Object.freeze({
     id: 'heal',
     name: 'Nano-Repair',
-    shortLabel: '+35 HP',
+    shortLabel: `+${PICKUP_OVERDRIVE_HEAL_AMOUNT} HP`,
     color: '#10b981',
     weight: 30,
-    description: 'Instantly restores +35 hull HP.',
+    description: `Instantly restores +${PICKUP_OVERDRIVE_HEAL_AMOUNT} hull HP.`,
   }),
   overcharge: Object.freeze({
     id: 'overcharge',

@@ -33,19 +33,21 @@ export const CTF_DROP_RETURN_TICKS = 180;
 export const CTF_CORE_PICKUP_RADIUS = 18;
 export const CTF_BASE_SCORE_RADIUS = 36;
 
-export const BR_STORM_START_TICK = 240;
-export const BR_SUPPLY_INTERVAL = 240;
+export const FFA_MAX_TICKS = 2400; // 80 seconds at 30 Hz
+export const BR_MAX_TICKS = 2550; // 85 seconds at 30 Hz
+export const BR_STORM_START_TICK = 420;
+export const BR_SUPPLY_INTERVAL = 270;
 export const BR_SUPPLY_TELEGRAPH_TICKS = 45;
-export const BR_KILL_SIPHON_HP = 25;
+export const BR_KILL_SIPHON_HP = 75;
 
-export const BOSS_MAX_TICKS = 2100;
+export const BOSS_MAX_TICKS = 1800;
 export const BOSS_RAIDER_LIVES = 2;
 export const BOSS_RAIDER_RESPAWN_TICKS = 120;
-export const BOSS_NOVA_INTERVAL = 180;
-export const BOSS_NOVA_BOLTS = 12;
-export const BOSS_NOVA_SPEED = 340;
-export const BOSS_NOVA_DAMAGE = 18;
-export const BOSS_NOVA_TTL = 72;
+export const BOSS_NOVA_INTERVAL = 72;
+export const BOSS_NOVA_BOLTS = 16;
+export const BOSS_NOVA_SPEED = 400;
+export const BOSS_NOVA_DAMAGE = 72;
+export const BOSS_NOVA_TTL = 78;
 
 export const SPAWN_SHIELD_TICKS = 30;
 
@@ -214,14 +216,14 @@ const ffaMode = {
     name: 'Overdrive FFA',
     shortLabel: 'FFA',
     description: '2-6 asymmetric algorithmic fighters battle for survival as the late tiebreaker storm closes.',
-    defaultMaxTicks: DEFAULT_MAX_TICKS,
+    defaultMaxTicks: FFA_MAX_TICKS,
     useStandardStorm: true,
     teamBased: false,
   }),
 
   getDefaultStormStartTick(maxTicks, parityClassic) {
     if (parityClassic) return DEFAULT_STORM_START_TICK;
-    return Math.min(OVERDRIVE_FFA_STORM_START_TICK, Math.floor(maxTicks * 0.6334));
+    return Math.min(OVERDRIVE_FFA_STORM_START_TICK, Math.floor(maxTicks * 0.6));
   },
 
   initState({ tanks }) {
@@ -839,8 +841,8 @@ const battleRoyaleMode = {
     id: 'battle-royale',
     name: 'Battle Royale',
     shortLabel: 'BR',
-    description: '1 life, starts at 2 ammo, 3-phase off-center collapsing storm to 0px, Supply Drops & +25 HP Kill Siphon!',
-    defaultMaxTicks: DEFAULT_MAX_TICKS,
+    description: '1 life, starts at 2 ammo, 3-phase off-center collapsing storm to 0px, Supply Drops & +75 HP Kill Siphon!',
+    defaultMaxTicks: BR_MAX_TICKS,
     useStandardStorm: false,
     teamBased: false,
   }),
@@ -871,33 +873,33 @@ const battleRoyaleMode = {
     const phases = [
       {
         phase: 1,
-        startTick: 240,
-        endTick: 660,
+        startTick: 420,
+        endTick: 1020,
         fromX: centerX,
         fromY: centerY,
         fromR: initialR,
         toX: centerX + (finalTile.x - centerX) * 0.45,
         toY: centerY + (finalTile.y - centerY) * 0.45,
-        toR: 280,
+        toR: 300,
       },
       {
         phase: 2,
-        startTick: 660,
-        endTick: 1140,
+        startTick: 1020,
+        endTick: 1620,
         fromX: centerX + (finalTile.x - centerX) * 0.45,
         fromY: centerY + (finalTile.y - centerY) * 0.45,
-        fromR: 280,
+        fromR: 300,
         toX: centerX + (finalTile.x - centerX) * 0.85,
         toY: centerY + (finalTile.y - centerY) * 0.85,
-        toR: 130,
+        toR: 145,
       },
       {
         phase: 3,
-        startTick: 1140,
-        endTick: 1620,
+        startTick: 1620,
+        endTick: 2220,
         fromX: centerX + (finalTile.x - centerX) * 0.85,
         fromY: centerY + (finalTile.y - centerY) * 0.85,
-        fromR: 130,
+        fromR: 145,
         toX: finalTile.x,
         toY: finalTile.y,
         toR: 0,
@@ -1090,7 +1092,7 @@ const bossRaidMode = {
     id: 'boss-raid',
     name: 'Boss Raid',
     shortLabel: 'BOSS',
-    description: '1v5 Apex Overlord Boss (r=28, 120xN HP, 15% armor, Phase 2 Bullet-Hell Nova) vs 5 Raiders with 2 lives each!',
+    description: '1v5 Apex Overlord Boss (r=28, 375xN HP, 26% armor, Phase 2 Bullet-Hell Nova) vs 5 Raiders with 2 lives each!',
     defaultMaxTicks: BOSS_MAX_TICKS,
     useStandardStorm: false,
     teamBased: true,

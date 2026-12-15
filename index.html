@@ -31,129 +31,225 @@
         </div>
 
         <nav class="nav-tabs" role="tablist" aria-label="Primary views">
-          <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab-target="arena">
-            Live Arena
+          <button
+            type="button"
+            id="tab-btn-arena"
+            class="nav-tab is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-arena"
+            data-tab-target="arena"
+          >
+            <svg class="ui-icon nav-tab-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6"/>
+              <circle cx="8" cy="8" r="2.1"/>
+              <line x1="8" y1="3.2" x2="8" y2="5.9"/>
+              <line x1="8" y1="10.1" x2="8" y2="12.8"/>
+            </svg>
+            <span>Live Arena</span>
           </button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab-target="tournament">
-            Tournament
+          <button
+            type="button"
+            id="tab-btn-tournament"
+            class="nav-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-tournament"
+            data-tab-target="tournament"
+          >
+            <svg class="ui-icon nav-tab-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 2.6H11.5V6.6C11.5 8.8 10 10.2 8 10.2C6 10.2 4.5 8.8 4.5 6.6V2.6Z"/>
+              <path d="M4.5 4.2H2.4V5.8C2.4 7.1 3.3 8 4.5 8"/>
+              <path d="M11.5 4.2H13.6V5.8C13.6 7.1 12.7 8 11.5 8"/>
+              <line x1="8" y1="10.2" x2="8" y2="13.2"/>
+              <line x1="5.2" y1="13.2" x2="10.8" y2="13.2"/>
+            </svg>
+            <span>Tournament</span>
           </button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab-target="brains">
-            Brain Lab
+          <button
+            type="button"
+            id="tab-btn-brains"
+            class="nav-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-brains"
+            data-tab-target="brains"
+          >
+            <svg class="ui-icon nav-tab-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5"/>
+              <circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none"/>
+              <line x1="8" y1="2.5" x2="8" y2="5.2"/>
+              <line x1="8" y1="10.8" x2="8" y2="13.5"/>
+              <line x1="2.5" y1="8" x2="5.2" y2="8"/>
+              <line x1="10.8" y1="8" x2="13.5" y2="8"/>
+            </svg>
+            <span>Brain Lab</span>
           </button>
         </nav>
 
         <div class="topbar-actions">
           <button
             type="button"
+            id="focus-mode-btn"
+            class="btn btn-ghost focus-mode-btn"
+            aria-pressed="false"
+            aria-label="Enter fullscreen focus mode"
+            title="Toggle Fullscreen / Focus Mode (F)"
+          >
+            <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="2.5,6 2.5,2.5 6,2.5"/>
+              <polyline points="10,2.5 13.5,2.5 13.5,6"/>
+              <polyline points="13.5,10 13.5,13.5 10,13.5"/>
+              <polyline points="6,13.5 2.5,13.5 2.5,10"/>
+            </svg>
+            <span class="btn-label-desktop">Focus</span>
+          </button>
+          <button
+            type="button"
             id="settings-toggle-btn"
             class="btn btn-ghost settings-toggle-btn"
             aria-expanded="false"
-            aria-controls="mode-strip-bar config-bar"
+            aria-controls="mode-strip-bar config-bar controls-sheet"
+            aria-label="Open match controls and settings"
           >
-            <span class="settings-icon" aria-hidden="true">⚙</span>
-            <span class="settings-label">Settings</span>
+            <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="2" y1="4" x2="14" y2="4"/>
+              <circle cx="5.5" cy="4" r="1.6" fill="currentColor" stroke="none"/>
+              <line x1="2" y1="8" x2="14" y2="8"/>
+              <circle cx="10.5" cy="8" r="1.6" fill="currentColor" stroke="none"/>
+              <line x1="2" y1="12" x2="14" y2="12"/>
+              <circle cx="6.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+            </svg>
+            <span class="settings-label">Controls</span>
           </button>
-          <button type="button" id="copy-link-btn" class="btn btn-accent">
+          <button
+            type="button"
+            id="copy-link-btn"
+            class="btn btn-accent"
+            aria-label="Copy replay link"
+            title="Copy deterministic replay URL"
+          >
+            <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11.8" cy="3.6" r="1.9"/>
+              <circle cx="4.2" cy="8" r="1.9"/>
+              <circle cx="11.8" cy="12.4" r="1.9"/>
+              <line x1="5.9" y1="7" x2="10.1" y2="4.6"/>
+              <line x1="5.9" y1="9" x2="10.1" y2="11.4"/>
+            </svg>
             <span class="btn-text-full">Copy Replay Link</span>
             <span class="btn-text-compact" aria-hidden="true">Share</span>
           </button>
         </div>
       </div>
 
-      <!-- Always-Accessible Quick Mode Strip + Chaos Roll (Zero Overflow on 344px) -->
-      <div id="mode-strip-bar" class="mode-strip-bar">
-        <div id="mode-pills" class="mode-pills" role="group" aria-label="Game Modes"></div>
+      <!-- Anchor slot for desktop/tablet inline mode & config bars (reparented to Bottom Sheet on narrow portrait) -->
+      <div id="topbar-controls-host" class="topbar-controls-host">
+        <!-- Quick Mode Strip + Chaos Roll -->
+        <div id="mode-strip-bar" class="mode-strip-bar">
+          <div id="mode-pills" class="mode-pills" role="group" aria-label="Game Modes"></div>
 
-        <div id="boss-picker-group" class="boss-picker-wrap" hidden>
-          <label class="control-label" for="boss-select">Boss</label>
-          <select id="boss-select" class="input-ctrl input-ctrl-compact" aria-label="Select Apex Boss pilot"></select>
-        </div>
-
-        <div class="mode-strip-actions">
-          <button
-            type="button"
-            id="chaos-roll-btn"
-            class="btn btn-chaos"
-            title="Deterministically roll 2 random Chaos mutators + World Surges from the match seed"
-          >
-            🎲 Chaos Roll
-          </button>
-          <button
-            type="button"
-            id="mutators-quick-btn"
-            class="btn btn-ghost mutators-quick-btn"
-            title="Configure Overdrive mutators"
-          >
-            Mutators (1)
-          </button>
-        </div>
-      </div>
-
-      <!-- Collapsible Match Setup & Mutator Chips Bar -->
-      <div id="config-bar" class="config-bar">
-        <div class="config-row-main">
-          <div class="control-group">
-            <label class="control-label" for="map-select">Arena</label>
-            <select id="map-select" class="input-ctrl"></select>
+          <div id="boss-picker-group" class="boss-picker-wrap" hidden>
+            <label class="control-label" for="boss-select">Boss</label>
+            <select id="boss-select" class="input-ctrl input-ctrl-compact" aria-label="Select Apex Boss pilot"></select>
           </div>
 
-          <div class="control-group control-seed">
-            <label class="control-label" for="seed-input">Seed</label>
-            <div class="seed-combo">
-              <input
-                id="seed-input"
-                type="text"
-                class="input-ctrl mono"
-                value="overdrive-42"
-                placeholder="Enter deterministic seed..."
-                spellcheck="false"
-              />
-              <button type="button" id="random-seed-btn" class="btn btn-ghost btn-icon" title="Generate random seed">
-                ↻
-              </button>
-              <button type="button" id="apply-match-btn" class="btn btn-primary">
-                Launch
-              </button>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <label class="control-label" for="fog-select">Fog</label>
-            <select id="fog-select" class="input-ctrl">
-              <option value="default">Map Default</option>
-              <option value="off">Off (Full Sight)</option>
-              <option value="280">Radar 280px</option>
-              <option value="200">Dense 200px</option>
-            </select>
-          </div>
-
-          <div class="control-group roster-anchor">
-            <button type="button" id="roster-toggle-btn" class="btn btn-ghost">
-              Roster (6)
+          <div class="mode-strip-actions">
+            <button
+              type="button"
+              id="chaos-roll-btn"
+              class="btn btn-chaos"
+              title="Deterministically roll 2 random Chaos mutators + World Surges from the match seed"
+            >
+              <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/>
+                <circle cx="5.5" cy="5.5" r="1.1" fill="currentColor" stroke="none"/>
+                <circle cx="10.5" cy="5.5" r="1.1" fill="currentColor" stroke="none"/>
+                <circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/>
+                <circle cx="5.5" cy="10.5" r="1.1" fill="currentColor" stroke="none"/>
+                <circle cx="10.5" cy="10.5" r="1.1" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Chaos Roll</span>
             </button>
-            <div id="roster-popover" class="roster-popover" hidden>
-              <div class="roster-popover-head">
-                <span>Active Fighters (2–6)</span>
-                <button type="button" id="roster-all-btn" class="mini-btn">Select All</button>
-              </div>
-              <div id="roster-checkboxes" class="roster-checkboxes"></div>
-            </div>
+            <button
+              type="button"
+              id="mutators-quick-btn"
+              class="btn btn-ghost mutators-quick-btn"
+              title="Configure Overdrive mutators"
+            >
+              Mutators (1)
+            </button>
           </div>
         </div>
 
-        <!-- Stackable Deterministic Mutators Strip -->
-        <div class="mutator-bar">
-          <div class="mutator-bar-head">
-            <span class="control-label">Mutators</span>
-            <button type="button" id="mutators-clear-btn" class="mini-btn">Clear</button>
+        <!-- Collapsible Match Setup & Mutator Chips Bar -->
+        <div id="config-bar" class="config-bar">
+          <div class="config-row-main">
+            <div class="control-group">
+              <label class="control-label" for="map-select">Arena</label>
+              <select id="map-select" class="input-ctrl"></select>
+            </div>
+
+            <div class="control-group control-seed">
+              <label class="control-label" for="seed-input">Seed</label>
+              <div class="seed-combo">
+                <input
+                  id="seed-input"
+                  type="text"
+                  class="input-ctrl mono"
+                  value="overdrive-42"
+                  placeholder="Enter deterministic seed..."
+                  spellcheck="false"
+                />
+                <button type="button" id="random-seed-btn" class="btn btn-ghost btn-icon" title="Generate random seed" aria-label="Generate random seed">
+                  <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M13 8a5 5 0 1 1-1.4-3.5"/>
+                    <polyline points="13.2,2.4 13.2,5.6 10,5.6"/>
+                  </svg>
+                </button>
+                <button type="button" id="apply-match-btn" class="btn btn-primary">
+                  Launch
+                </button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="fog-select">Fog</label>
+              <select id="fog-select" class="input-ctrl">
+                <option value="default">Map Default</option>
+                <option value="off">Off (Full Sight)</option>
+                <option value="280">Radar 280px</option>
+                <option value="200">Dense 200px</option>
+              </select>
+            </div>
+
+            <div class="control-group roster-anchor">
+              <button type="button" id="roster-toggle-btn" class="btn btn-ghost" aria-expanded="false" aria-controls="roster-popover">
+                Roster (6)
+              </button>
+              <div id="roster-popover" class="roster-popover" hidden>
+                <div class="roster-popover-head">
+                  <span>Active Fighters (2–6)</span>
+                  <button type="button" id="roster-all-btn" class="mini-btn">Select All</button>
+                </div>
+                <div id="roster-checkboxes" class="roster-checkboxes"></div>
+              </div>
+            </div>
           </div>
-          <div id="mutator-chips" class="mutator-chips" role="group" aria-label="Rule Mutators"></div>
+
+          <!-- Stackable Deterministic Mutators Strip -->
+          <div class="mutator-bar">
+            <div class="mutator-bar-head">
+              <span class="control-label">Mutators</span>
+              <button type="button" id="mutators-clear-btn" class="mini-btn">Clear</button>
+            </div>
+            <div id="mutator-chips" class="mutator-chips" role="group" aria-label="Rule Mutators"></div>
+          </div>
         </div>
       </div>
     </header>
 
     <!-- TAB 1: LIVE ARENA -->
-    <main class="main-content" data-tab-panel="arena">
+    <main id="panel-arena" class="main-content" role="tabpanel" aria-labelledby="tab-btn-arena" data-tab-panel="arena">
       <div class="arena-layout">
         <!-- Left/Center Broadcast Stage -->
         <section class="stage-column">
@@ -161,11 +257,15 @@
           <div class="stage-telemetry">
             <div class="telemetry-left">
               <span id="status-mode" class="telemetry-pill telemetry-mode">BR</span>
-              <span id="status-map" class="telemetry-pill telemetry-map">Reactor Foundry • overdrive-42</span>
+              <span id="status-map" class="telemetry-pill telemetry-map">
+                <span id="status-map-name">Reactor Foundry</span><span id="status-map-seed" class="status-map-seed"> • overdrive-42</span>
+              </span>
               <div id="status-mutators" class="telemetry-muts"></div>
             </div>
             <div class="telemetry-right">
-              <span id="status-clock" class="telemetry-pill mono">0.0s / 60.0s (T0)</span>
+              <span id="status-clock" class="telemetry-pill mono">
+                <span id="status-clock-elapsed">0.0s</span><span id="status-clock-max" class="status-clock-max"> / 60.0s</span> <span id="status-clock-tick">(T0)</span>
+              </span>
               <span id="status-alive" class="telemetry-pill telemetry-alive">6/6 ALIVE</span>
               <span id="status-hash" class="telemetry-pill mono telemetry-hash">#0000000000</span>
             </div>
@@ -175,74 +275,133 @@
           <div id="mode-banner" class="mode-banner" hidden></div>
 
           <!-- Hyper-Neon Canvas Viewport -->
-          <div class="canvas-frame">
-            <canvas
-              id="arena-canvas"
-              width="960"
-              height="640"
-              aria-label="tankFlow: OVERDRIVE live combat arena"
-            ></canvas>
-            <div class="canvas-corner-hint">Click any tank to spotlight Mind-Ray • Keys 1–6 toggle • Space play/pause</div>
+          <div id="canvas-stage-wrap" class="canvas-stage-wrap">
+            <div class="canvas-frame">
+              <canvas
+                id="arena-canvas"
+                width="960"
+                height="640"
+                aria-label="tankFlow: OVERDRIVE live combat arena"
+              ></canvas>
+              <div class="canvas-corner-hint">Click any tank to spotlight Mind-Ray • Keys 1–6 toggle • F focus • Space play/pause</div>
+            </div>
           </div>
 
-          <!-- Mind-Ray Per-Brain Overlay Controls -->
-          <div class="panel-card mindray-bar">
-            <div class="mindray-head">
-              <div class="mindray-title">
-                <span class="pulse-dot"></span>
-                <span>MIND-RAY X-RAY OVERLAYS</span>
-              </div>
-              <div class="mindray-presets">
-                <button type="button" id="mr-all-btn" class="mini-btn">All Rays</button>
-                <button type="button" id="mr-none-btn" class="mini-btn">Clean</button>
-                <button type="button" id="mr-labels-btn" class="mini-btn is-active">Intents: ON</button>
-              </div>
-            </div>
-            <div id="mindray-toggles" class="mindray-toggles"></div>
+          <!-- Compact Mobile Quick Action Bar (visible only on narrow portrait cover screens) -->
+          <div id="mobile-arena-bar" class="mobile-arena-bar" aria-label="Quick arena controls">
+            <button type="button" id="mobile-play-btn" class="btn btn-primary mobile-bar-btn" aria-label="Pause match">
+              <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <rect x="3.5" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+                <rect x="9.3" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+              </svg>
+              <span>Pause</span>
+            </button>
+            <button type="button" id="mobile-speed-btn" class="btn btn-ghost mobile-bar-btn mono" aria-label="Cycle playback speed">
+              1x
+            </button>
+            <button type="button" id="mobile-rays-btn" class="btn btn-ghost mobile-bar-btn" aria-label="Toggle Mind-Ray overlays">
+              <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>
+                <path d="M1.8 8C3.5 4.8 5.6 3.5 8 3.5C10.4 3.5 12.5 4.8 14.2 8C12.5 11.2 10.4 12.5 8 12.5C5.6 12.5 3.5 11.2 1.8 8Z"/>
+              </svg>
+              <span>Rays</span>
+            </button>
+            <button type="button" id="mobile-controls-btn" class="btn btn-ghost mobile-bar-btn" aria-expanded="false" aria-controls="controls-sheet">
+              <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="2" y1="4" x2="14" y2="4"/>
+                <circle cx="5.5" cy="4" r="1.6" fill="currentColor" stroke="none"/>
+                <line x1="2" y1="8" x2="14" y2="8"/>
+                <circle cx="10.5" cy="8" r="1.6" fill="currentColor" stroke="none"/>
+                <line x1="2" y1="12" x2="14" y2="12"/>
+                <circle cx="6.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Modes</span>
+            </button>
           </div>
 
-          <!-- Playback Controls & Timeline Scrubber -->
-          <div class="panel-card playback-deck">
-            <div class="playback-controls-row">
-              <div class="transport-group">
-                <button type="button" id="play-pause-btn" class="btn btn-primary">❚❚ Pause</button>
-                <button type="button" id="step-back-btn" class="btn btn-ghost" title="Step back 1 tick (,)">−1</button>
-                <button type="button" id="step-fwd-btn" class="btn btn-ghost" title="Step forward 1 tick (.)">+1</button>
-                <button type="button" id="restart-btn" class="btn btn-ghost" title="Restart match (R)">↺ Restart</button>
-                <button type="button" id="fast-sim-btn" class="btn btn-ghost" title="Simulate rest of match into timeline cache">
-                  ⚡ Full
-                </button>
-                <button
-                  type="button"
-                  id="killcam-btn"
-                  class="btn btn-ghost killcam-btn is-active"
-                  title="Toggle render-only dramatic Kill-Cam slow-mo & zoom (preserves 100% determinism)"
-                >
-                  🎬 Kill-Cam: ON
-                </button>
-              </div>
-              <div id="speed-group" class="speed-group" aria-label="Playback speed"></div>
-            </div>
-
-            <div class="scrubber-section">
-              <div class="scrubber-track-wrap">
-                <div class="scrubber-rail">
-                  <div id="timeline-buffered" class="scrubber-buffered"></div>
-                  <div id="timeline-fill" class="scrubber-fill"></div>
-                  <div id="timeline-storm-mark" class="scrubber-storm-mark" title="Storm starts"></div>
+          <!-- Anchor host for desktop/tablet inline Mind-Ray & Playback panels (reparented into Bottom Sheet on narrow portrait) -->
+          <div id="stage-deck-host" class="stage-deck-host">
+            <!-- Mind-Ray Per-Brain Overlay Controls -->
+            <div id="mindray-bar" class="panel-card mindray-bar">
+              <div class="mindray-head">
+                <div class="mindray-title">
+                  <span class="pulse-dot"></span>
+                  <span>MIND-RAY X-RAY OVERLAYS</span>
                 </div>
-                <div id="timeline-pins" class="scrubber-pins"></div>
-                <input
-                  id="timeline-slider"
-                  type="range"
-                  min="0"
-                  max="1800"
-                  step="1"
-                  value="0"
-                  aria-label="Match timeline scrubber"
-                />
+                <div class="mindray-presets">
+                  <button type="button" id="mr-all-btn" class="mini-btn">All Rays</button>
+                  <button type="button" id="mr-none-btn" class="mini-btn">Clean</button>
+                  <button type="button" id="mr-labels-btn" class="mini-btn is-active" aria-pressed="true">Intents: ON</button>
+                </div>
               </div>
-              <span id="timeline-time" class="scrubber-time mono">0.0s / 60.0s</span>
+              <div id="mindray-toggles" class="mindray-toggles"></div>
+            </div>
+
+            <!-- Playback Controls & Timeline Scrubber -->
+            <div id="playback-deck" class="panel-card playback-deck">
+              <div class="playback-controls-row">
+                <div class="transport-group">
+                  <button type="button" id="play-pause-btn" class="btn btn-primary" aria-label="Pause match">
+                    <svg class="ui-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                      <rect x="3.5" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+                      <rect x="9.3" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+                    </svg>
+                    <span>Pause</span>
+                  </button>
+                  <button type="button" id="step-back-btn" class="btn btn-ghost" title="Step back 1 tick (,)" aria-label="Step back 1 tick">-1</button>
+                  <button type="button" id="step-fwd-btn" class="btn btn-ghost" title="Step forward 1 tick (.)" aria-label="Step forward 1 tick">+1</button>
+                  <button type="button" id="restart-btn" class="btn btn-ghost" title="Restart match (R)" aria-label="Restart match">
+                    <svg class="ui-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M13 8a5 5 0 1 1-1.4-3.5"/>
+                      <polyline points="13.2,2.4 13.2,5.6 10,5.6"/>
+                    </svg>
+                    <span>Restart</span>
+                  </button>
+                  <button type="button" id="fast-sim-btn" class="btn btn-ghost" title="Simulate rest of match into timeline cache" aria-label="Fast simulate full match">
+                    <svg class="ui-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                      <polygon points="9.2,1.6 3.5,8.6 7.8,8.6 6.8,14.4 12.5,7.4 8.2,7.4"/>
+                    </svg>
+                    <span>Full</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="killcam-btn"
+                    class="btn btn-ghost killcam-btn is-active"
+                    aria-pressed="true"
+                    title="Toggle render-only dramatic Kill-Cam slow-mo & zoom (preserves 100% determinism)"
+                  >
+                    <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="6.2" width="12" height="7.6" rx="1.4"/>
+                      <path d="M2.2 6.2L13.5 3.2L14.2 5.6L2.8 8.4"/>
+                      <line x1="5.6" y1="5.3" x2="7.2" y2="7.3"/>
+                      <line x1="9.6" y1="4.3" x2="11.2" y2="6.3"/>
+                    </svg>
+                    <span>Kill-Cam: ON</span>
+                  </button>
+                </div>
+                <div id="speed-group" class="speed-group" role="group" aria-label="Playback speed"></div>
+              </div>
+
+              <div class="scrubber-section">
+                <div class="scrubber-track-wrap">
+                  <div class="scrubber-rail">
+                    <div id="timeline-buffered" class="scrubber-buffered"></div>
+                    <div id="timeline-fill" class="scrubber-fill"></div>
+                    <div id="timeline-storm-mark" class="scrubber-storm-mark" title="Storm starts"></div>
+                  </div>
+                  <div id="timeline-pins" class="scrubber-pins"></div>
+                  <input
+                    id="timeline-slider"
+                    type="range"
+                    min="0"
+                    max="1800"
+                    step="1"
+                    value="0"
+                    aria-label="Match timeline scrubber"
+                  />
+                </div>
+                <span id="timeline-time" class="scrubber-time mono">0.0s / 60.0s</span>
+              </div>
             </div>
           </div>
         </section>
@@ -271,7 +430,7 @@
           <section class="panel-card explainer-card">
             <div class="card-header">
               <h2>HOW THIS BRAIN THINKS</h2>
-              <span class="badge-pill badge-edu">OVERDRIVE LAB</span>
+              <span id="explainer-mode-badge" class="badge-pill badge-edu">OVERDRIVE LAB</span>
             </div>
             <div id="explainer-tabs" class="explainer-tabs"></div>
             <div id="explainer-body" class="explainer-body"></div>
@@ -281,7 +440,7 @@
     </main>
 
     <!-- TAB 2: HEADLESS TOURNAMENT & ELO LADDER -->
-    <section class="main-content" data-tab-panel="tournament" hidden>
+    <section id="panel-tournament" class="main-content" role="tabpanel" aria-labelledby="tab-btn-tournament" data-tab-panel="tournament" hidden>
       <div class="tournament-layout">
         <div class="panel-card tourney-controls-card">
           <div class="card-header">
@@ -344,8 +503,18 @@
 
           <div class="tourney-run-row">
             <div class="tourney-btn-group">
-              <button type="button" id="tourney-run-btn" class="btn btn-primary">▶ Run Tournament</button>
-              <button type="button" id="tourney-stop-btn" class="btn btn-danger" disabled>■ Stop</button>
+              <button type="button" id="tourney-run-btn" class="btn btn-primary">
+                <svg class="ui-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <polygon points="4,2.8 13.4,8 4,13.2"/>
+                </svg>
+                <span>Run Tournament</span>
+              </button>
+              <button type="button" id="tourney-stop-btn" class="btn btn-danger" disabled>
+                <svg class="ui-icon" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="9" height="9" rx="1.2"/>
+                </svg>
+                <span>Stop</span>
+              </button>
             </div>
             <div class="tourney-progress-wrap">
               <div class="tourney-progress-head">
@@ -453,17 +622,66 @@
     </section>
 
     <!-- TAB 3: BRAIN LAB (OVERDRIVE ARCHETYPE & WEAPON SHOWCASE) -->
-    <section class="main-content" data-tab-panel="brains" hidden>
+    <section id="panel-brains" class="main-content" role="tabpanel" aria-labelledby="tab-btn-brains" data-tab-panel="brains" hidden>
       <div class="brain-lab-intro panel-card">
         <div>
           <h2>OVERDRIVE ARCHETYPE LAB — SIX WEAPONIZED CS PARADIGMS</h2>
-          <p>
-            In <strong>tankFlow: OVERDRIVE</strong>, every computer science paradigm pilots a bespoke hull spanning a <strong>1.8× hitbox range</strong> (<code>r=10.5px</code> hover-dart to <code>r=19px</code> siege bastion; <code>r=28px</code> Apex Boss), fires a physics-bending signature weapon tied to its math, and triggers a cooldown Special Ability — all projected live via <strong>Mind-Ray overlays</strong>. Need strict apples-to-apples CS classroom parity? Toggle the <strong>Classic Parity</strong> mutator anytime!
+          <p id="brain-lab-intro-copy">
+            In <strong>tankFlow: OVERDRIVE</strong>, every computer science paradigm pilots a bespoke hull read live from the archetype registry, fires a physics-bending signature weapon tied to its math, and triggers a cooldown Special Ability — all projected live via <strong>Mind-Ray overlays</strong>. Toggle <strong>Classic Parity</strong> anytime for equal-hardware benchmarks.
           </p>
         </div>
       </div>
       <div id="brain-lab-grid" class="brain-lab-grid"></div>
     </section>
+
+    <!-- Mobile Bottom Sheet Drawer (hosts modes/mutators/settings/playback/mind-ray on narrow portrait screens) -->
+    <div id="controls-sheet-backdrop" class="controls-sheet-backdrop" hidden></div>
+    <section
+      id="controls-sheet"
+      class="controls-sheet"
+      role="dialog"
+      aria-modal="false"
+      aria-label="Match controls and playback"
+      hidden
+    >
+      <div class="sheet-header">
+        <div class="sheet-drag-bar" aria-hidden="true"></div>
+        <div class="sheet-header-row">
+          <h2 class="sheet-title">MATCH CONTROLS &amp; DECK</h2>
+          <button type="button" id="sheet-close-btn" class="btn btn-ghost sheet-close-btn" aria-label="Close controls drawer">
+            <svg class="ui-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="3.5" y1="3.5" x2="12.5" y2="12.5"/>
+              <line x1="12.5" y1="3.5" x2="3.5" y2="12.5"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="controls-sheet-body" class="controls-sheet-body"></div>
+    </section>
+
+    <!-- Minimal Focus / Fullscreen Control Bar (shown only while Focus Mode is active) -->
+    <div id="focus-hud-bar" class="focus-hud-bar" role="toolbar" aria-label="Focus mode playback controls">
+      <button type="button" id="focus-play-btn" class="btn btn-primary focus-bar-btn" aria-label="Pause match">
+        <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <rect x="3.5" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+          <rect x="9.3" y="2.8" width="3.2" height="10.4" rx="0.8"/>
+        </svg>
+        <span>Pause</span>
+      </button>
+      <button type="button" id="focus-speed-btn" class="btn btn-ghost focus-bar-btn mono" aria-label="Cycle playback speed">
+        1x
+      </button>
+      <span id="focus-clock" class="focus-clock mono">0.0s (T0)</span>
+      <button type="button" id="focus-exit-btn" class="btn btn-accent focus-bar-btn" aria-label="Exit focus mode">
+        <svg class="ui-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6,2.5 6,6 2.5,6"/>
+          <polyline points="13.5,6 10,6 10,2.5"/>
+          <polyline points="10,13.5 10,10 13.5,10"/>
+          <polyline points="2.5,10 6,10 6,13.5"/>
+        </svg>
+        <span>Exit</span>
+      </button>
+    </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>

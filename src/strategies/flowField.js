@@ -18,6 +18,7 @@ import {
   computeLeadAim,
   evaluatePickupValue,
   findModeObjective,
+  findNavWaypoint,
   inspectShotLine,
   latestAcousticCue,
   steerTowardAngle,
@@ -83,12 +84,21 @@ export function createFlowFieldStrategy() {
       let netX = 0;
       let netY = 0;
 
-      // 1. Repulsive bullet-surfing potential
+      const modeObj = findModeObjective(obs);
+      const insideKothHill = Boolean(
+        modeObj &&
+          modeObj.kind === 'koth_hill' &&
+          obs.mode?.hill &&
+          Math.hypot(obs.mode.hill.x - self.x, obs.mode.hill.y - self.y) <= obs.mode.hill.radius * 0.95
+      );
+
+      // 1. Repulsive bullet-surfing potential (damped inside KOTH hill so Slipstream surfs INSIDE the rim!)
       const incoming = analyzeIncomingProjectiles(obs, 0.95, 58);
+      const bulletSurfScale = insideKothHill ? 0.42 : 1.0;
       let bulletForceMag = 0;
       for (let i = 0; i < incoming.length; i++) {
         const th = incoming[i];
-        const strength = 2.6 * (0.4 + th.urgency * 1.4);
+        const strength = 2.6 * bulletSurfScale * (0.4 + th.urgency * 1.4);
         const rx = self.x - th.bullet.x;
         const ry = self.y - th.bullet.y;
         const rLen = Math.hypot(rx, ry) || 1;
@@ -174,18 +184,24 @@ export function createFlowFieldStrategy() {
       }
 
       // 4. Mode objective attraction (KOTH hill orbit, CTF runner, BR zone, Boss flank)
-      const modeObj = findModeObjective(obs);
       if (modeObj) {
-        const dx = modeObj.x - self.x;
-        const dy = modeObj.y - self.y;
+        const navObj = findNavWaypoint(arena, self.x, self.y, modeObj.x, modeObj.y);
+        const dx = navObj.x - self.x;
+        const dy = navObj.y - self.y;
         const d = Math.hypot(dx, dy) || 1;
-        const objMult = self.carryingCore ? 2.8 : 1.6;
+        const objMult = self.carryingCore ? 2.8 : modeObj.kind === 'koth_hill' ? 2.4 : 1.65;
         let ox = (dx / d) * modeObj.urgency * objMult;
         let oy = (dy / d) * modeObj.urgency * objMult;
-        // In KOTH when inside hill, add tangential skating orbit inside the rim!
-        if (modeObj.kind === 'koth_hill' && d < 72) {
-          ox = (dx / d) * 0.4 - (dy / d) * orbitSign * 1.1;
-          oy = (dy / d) * 0.4 + (dx / d) * orbitSign * 1.1;
+        // In KOTH when inside hill, keep skating orbit strictly INSIDE the 88px rim!
+        if (modeObj.kind === 'koth_hill' && !navObj.blocked && obs.mode?.hill) {
+          const hillR = obs.mode.hill.radius || 88;
+          if (d < hillR * 0.55) {
+            ox = (dx / d) * 0.8 - (dy / d) * orbitSign * 0.85;
+            oy = (dy / d) * 0.8 + (dx / d) * orbitSign * 0.85;
+          } else if (d < hillR * 1.05) {
+            ox = (dx / d) * 2.1 - (dy / d) * orbitSign * 0.65;
+            oy = (dy / d) * 2.1 + (dx / d) * orbitSign * 0.65;
+          }
         }
         netX += ox;
         netY += oy;
@@ -225,7 +241,13 @@ export function createFlowFieldStrategy() {
 
         const tangX = -uy * orbitSign * 1.2;
         const tangY = ux * orbitSign * 1.2;
-        const weight = self.carryingCore ? 0.15 : modeObj && modeObj.urgency >= 0.9 ? 0.55 : 1.0;
+        const weight = self.carryingCore
+          ? 0.15
+          : insideKothHill
+            ? 0.22
+            : modeObj && modeObj.urgency >= 0.9
+              ? 0.55
+              : 1.0;
         const ex = (ux * radial + tangX) * weight;
         const ey = (uy * radial + tangY) * weight;
 
@@ -391,7 +413,7 @@ export function createFlowFieldStrategy() {
           rings.push({
             x: self.x,
             y: self.y,
-            radius: 115,
+            radius: 110,
             kind: /** @type {'repulsor'} */ ('repulsor'),
             label: useSpecial ? 'PULSE!' : 'REPULSOR',
           });

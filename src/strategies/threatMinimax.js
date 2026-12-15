@@ -10,7 +10,7 @@
  *   trajectory ending in a 'blast' ring (MINIMAX TRAP) + dotted 'mine' trigger rings.
  */
 
-import { TILE_EMP_FLOOR, TILE_LAVA } from '../core/constants.js';
+import { DT, TILE_EMP_FLOOR, TILE_LAVA } from '../core/constants.js';
 import { angleDiff, clamp } from '../core/action.js';
 import { getTile, hasLineOfSight, isSolidTile, tileToWorld, worldToTile } from '../core/maps.js';
 import {
@@ -18,6 +18,7 @@ import {
   computeLeadAim,
   evaluatePickupValue,
   findModeObjective,
+  findNavWaypoint,
   inspectShotLine,
   latestAcousticCue,
   steerTowardAngle,
@@ -79,6 +80,10 @@ export function createThreatMinimaxStrategy() {
       const selfTile = worldToTile(self.x, self.y, arena.tileSize);
       const isMortar = self.weaponId === 'mortar';
       const modeObj = findModeObjective(obs);
+      const navObj = modeObj ? findNavWaypoint(arena, self.x, self.y, modeObj.x, modeObj.y) : null;
+      const isKoth = obs.mode?.id === 'koth' && Boolean(obs.mode.hill);
+      const isCtf = obs.mode?.id === 'ctf';
+      const highPriorityObj = Boolean(modeObj && (isKoth || isCtf || self.carryingCore));
 
       // Select primary duel target
       let primaryEnemy = null;
@@ -191,30 +196,48 @@ export function createThreatMinimaxStrategy() {
           }
 
           const sMargin = stormMargin(arena, pos.x, pos.y);
-          if (sMargin < 40) {
-            danger += 42 + (40 - sMargin) * 1.1;
+          if (sMargin < 95) {
+            danger += 38 + (95 - sMargin) * 1.15;
           }
 
           // 2. Tactical offensive / fortress-cover utility
           let utility = 0;
           const hasCoverNeighbor = isAdjacentToCover(arena, c, r);
 
-          if (modeObj) {
-            const dObj = Math.hypot(pos.x - modeObj.x, pos.y - modeObj.y);
-            utility -= dObj * (0.14 * modeObj.urgency);
+          if (modeObj && navObj) {
+            const dNav = Math.hypot(pos.x - navObj.x, pos.y - navObj.y);
+            const isBr = obs.mode?.id === 'battle-royale';
+            const objWeight = self.carryingCore
+              ? 0.85
+              : highPriorityObj
+                ? 0.55
+                : isBr
+                  ? 0.42
+                  : 0.28;
+            utility -= dNav * (objWeight * modeObj.urgency);
+            if (isKoth && obs.mode.hill) {
+              const dHill = Math.hypot(pos.x - obs.mode.hill.x, pos.y - obs.mode.hill.y);
+              if (dHill <= obs.mode.hill.radius * 0.88) {
+                utility += 18;
+              }
+            }
           }
 
           if (primaryEnemy) {
             const dEnemy = Math.hypot(pos.x - primaryEnemy.x, pos.y - primaryEnemy.y);
             if (isMortar) {
               // Siege Mortar fortress loves firing OVER walls from safe emerald cover pockets!
-              if (!canSeePrimary && danger < 12 && dEnemy >= 120 && dEnemy <= 400) {
-                utility += 48;
-              } else if (dEnemy >= 140 && dEnemy <= 380) {
-                utility += 18;
+              if (!highPriorityObj) {
+                if (!canSeePrimary && danger < 12 && dEnemy >= 90 && dEnemy <= 410) {
+                  utility += 42;
+                } else if (dEnemy >= 100 && dEnemy <= 390) {
+                  utility += 18;
+                }
+                if (hasCoverNeighbor) utility += 14;
+                utility -= Math.abs(dEnemy - 245) * 0.08;
+              } else {
+                if (hasCoverNeighbor) utility += 6;
               }
-              if (hasCoverNeighbor) utility += 16;
-              utility -= Math.abs(dEnemy - 275) * 0.08;
             } else if (readyToShoot) {
               if (canSeePrimary) utility += 36;
               utility -= Math.abs(dEnemy - 235) * 0.08;
@@ -224,9 +247,9 @@ export function createThreatMinimaxStrategy() {
               if (hasCoverNeighbor) utility += 14;
               utility -= Math.abs(dEnemy - 220) * 0.05;
             }
-          } else if (lastThreatPos) {
+          } else if (lastThreatPos && !highPriorityObj) {
             const dLast = Math.hypot(pos.x - lastThreatPos.x, pos.y - lastThreatPos.y);
-            utility -= Math.abs(dLast - (isMortar ? 260 : 210)) * 0.09;
+            utility -= Math.abs(dLast - (isMortar ? 245 : 210)) * 0.09;
             if (hasCoverNeighbor) utility += 12;
           } else if (!modeObj) {
             const dCenter = Math.hypot(pos.x - arena.storm.x, pos.y - arena.storm.y);
@@ -242,8 +265,16 @@ export function createThreatMinimaxStrategy() {
             }
           }
 
-          const dangerWeight = isMortar ? 1.35 : readyToShoot ? 0.95 : 1.55;
-          const moveCost = tileDist * 2.6;
+          const dangerWeight = self.carryingCore
+            ? 0.45
+            : highPriorityObj
+              ? 0.85
+              : isMortar
+                ? 1.2
+                : readyToShoot
+                  ? 0.95
+                  : 1.55;
+          const moveCost = tileDist * (highPriorityObj ? 1.4 : 2.4);
           const score = utility - dangerWeight * danger - moveCost;
 
           if (score > bestTile.score) {
@@ -273,14 +304,20 @@ export function createThreatMinimaxStrategy() {
         }
       }
 
-      // Steer toward minimax-optimal fortress pocket
-      const distBest = Math.hypot(bestTile.x - self.x, bestTile.y - self.y);
+      // Steer toward minimax-optimal fortress pocket (or nav waypoint around blocking walls!)
+      let moveX = bestTile.x;
+      let moveY = bestTile.y;
+      if (navObj && navObj.blocked && Math.hypot(bestTile.x - self.x, bestTile.y - self.y) < 28) {
+        moveX = navObj.x;
+        moveY = navObj.y;
+      }
+      const distBest = Math.hypot(moveX - self.x, moveY - self.y);
       let throttle = 0;
       let turn = 0;
       if (distBest > 10) {
-        const rawAngle = Math.atan2(bestTile.y - self.y, bestTile.x - self.x);
+        const rawAngle = Math.atan2(moveY - self.y, moveX - self.x);
         const safeAngle = avoidImmediateWall(arena, self, rawAngle, 30);
-        const s = steerTowardAngle(self.heading, safeAngle, clamp(distBest / 34, 0.35, 1), true);
+        const s = steerTowardAngle(self.heading, safeAngle, clamp(distBest / 30, 0.45, 1), true);
         throttle = s.throttle;
         turn = s.turn;
       }
@@ -307,16 +344,22 @@ export function createThreatMinimaxStrategy() {
       let targetPoint = null;
 
       if (isMortar) {
+        const minR = self.weaponSpec?.minRange || 55;
+        const maxR = self.weaponSpec?.maxRange || 430;
+        const minFlight = self.weaponSpec?.minFlightTicks || 15;
+        const maxFlight = self.weaponSpec?.maxFlightTicks || 24;
         let mortarTarget = null;
         if (primaryEnemy) {
-          // Lead enemy escape velocity by ~0.85s mortar flight time
+          // Exact distance-scaled flight-time lead (dampened for juking foes)
+          const frac = clamp((primaryEnemy.distance - minR) / Math.max(1, maxR - minR), 0, 1);
+          const leadSec = (minFlight + frac * (maxFlight - minFlight)) * DT * 0.72;
           const px = clamp(
-            primaryEnemy.x + primaryEnemy.vx * 0.85,
+            primaryEnemy.x + primaryEnemy.vx * leadSec,
             arena.tileSize + 12,
             arena.width - arena.tileSize - 12
           );
           const py = clamp(
-            primaryEnemy.y + primaryEnemy.vy * 0.85,
+            primaryEnemy.y + primaryEnemy.vy * leadSec,
             arena.tileSize + 12,
             arena.height - arena.tileSize - 12
           );
@@ -324,11 +367,17 @@ export function createThreatMinimaxStrategy() {
         } else if (
           obs.mode?.id === 'koth' &&
           obs.mode.hill &&
-          obs.mode.hill.ownerId &&
-          obs.mode.hill.ownerId !== self.id
+          (obs.mode.hill.contested || (obs.mode.hill.ownerId && obs.mode.hill.ownerId !== self.id))
         ) {
-          // Bombard enemy hill holder over walls!
+          // Bombard enemy/contested hill over walls!
           mortarTarget = { x: obs.mode.hill.x, y: obs.mode.hill.y };
+        } else if (obs.mode?.id === 'ctf' && obs.mode.cores) {
+          const myCore = obs.mode.cores.find((c) => c.teamId === obs.mode.myTeam);
+          if (myCore && myCore.state === 'carried') {
+            mortarTarget = { x: myCore.x, y: myCore.y };
+          } else if (lastThreatPos && tick - lastThreatPos.tick < 75) {
+            mortarTarget = { x: lastThreatPos.x, y: lastThreatPos.y };
+          }
         } else if (lastThreatPos && tick - lastThreatPos.tick < 75) {
           mortarTarget = { x: lastThreatPos.x, y: lastThreatPos.y };
         }
@@ -336,13 +385,13 @@ export function createThreatMinimaxStrategy() {
         if (mortarTarget) {
           const d = Math.hypot(mortarTarget.x - self.x, mortarTarget.y - self.y);
           aimAngle = Math.atan2(mortarTarget.y - self.y, mortarTarget.x - self.x);
-          const clampedD = clamp(d, 112, 415);
+          const clampedD = clamp(d, minR, maxR - 4);
           targetPoint = {
             x: clamp(self.x + Math.cos(aimAngle) * clampedD, arena.tileSize + 10, arena.width - arena.tileSize - 10),
             y: clamp(self.y + Math.sin(aimAngle) * clampedD, arena.tileSize + 10, arena.height - arena.tileSize - 10),
           };
           const err = Math.abs(angleDiff(self.turretAngle, aimAngle));
-          if (d >= 55 && d <= 440 && err < 0.3 && self.fireCooldown === 0 && self.ammo > 0) {
+          if (d >= 20 && d <= maxR + 20 && err < 0.34 && self.fireCooldown === 0 && self.ammo > 0) {
             fire = true;
           }
         }
@@ -410,7 +459,7 @@ export function createThreatMinimaxStrategy() {
           rings.push({
             x: targetPoint.x,
             y: targetPoint.y,
-            radius: 46,
+            radius: self.weaponSpec?.blastRadius || 50,
             kind: /** @type {'blast'} */ ('blast'),
             label: 'MINIMAX TRAP',
           });

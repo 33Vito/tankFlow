@@ -143,6 +143,7 @@ function drawTagPill(ctx, text, cx, cy, borderColor, textColor, arenaWidth, aren
 
 /**
  * Render Mind-Ray tile fields, cones, rings, weapon paths, vectors, and markers beneath tank entities.
+ * When `labelCollector` is passed, tag pills are queued for unified collision-avoiding placement.
  * @param {CanvasRenderingContext2D} ctx
  * @param {any} snapshot
  * @param {Record<string, import('../core/constants.js').MindRayOverlay>} overlays
@@ -150,6 +151,7 @@ function drawTagPill(ctx, text, cx, cy, borderColor, textColor, arenaWidth, aren
  * @param {string | null} spotlightTankId
  * @param {number} animTime
  * @param {number} [labelScale=1]
+ * @param {{ focusCtx?: any, labelCollector?: any[] }} [declutterOpts]
  */
 export function renderMindRayUnderlay(
   ctx,
@@ -158,7 +160,8 @@ export function renderMindRayUnderlay(
   enabledTankIds,
   spotlightTankId,
   animTime,
-  labelScale = 1
+  labelScale = 1,
+  declutterOpts = {}
 ) {
   if (!overlays || enabledTankIds.size === 0) return;
 
@@ -166,7 +169,52 @@ export function renderMindRayUnderlay(
   const activeTanks = snapshot.tanks.filter((t) => t.alive && enabledTankIds.has(t.id) && overlays[t.id]);
   if (activeTanks.length === 0) return;
 
-  const densityScale = activeTanks.length >= 4 ? 0.68 : activeTanks.length >= 2 ? 0.84 : 1.0;
+  const focusCtx = declutterOpts.focusCtx || null;
+  const labelCollector = Array.isArray(declutterOpts.labelCollector) ? declutterOpts.labelCollector : null;
+  const densityScale = activeTanks.length >= 4 ? 0.5 : activeTanks.length >= 2 ? 0.8 : 1.0;
+
+  const boostFor = (tankId) =>
+    focusCtx ? focusCtx.getOverlayBoost(tankId) : spotlightTankId === tankId ? 1.18 : densityScale;
+
+  const emitTag = (tank, text, cx, cy, anchorX, anchorY, borderColor, textColor, basePriority, scaleMult = 1) => {
+    const clean = String(text || '').trim().slice(0, 22);
+    if (!clean) return;
+    if (labelCollector) {
+      const style = focusCtx
+        ? focusCtx.getLabelStyle(tank.id, 'tag')
+        : { alpha: 0.88, scale: 1, keep: true, isKey: spotlightTankId === tank.id };
+      if (!style.keep) return;
+      labelCollector.push({
+        id: `tag:${tank.id}:${clean}:${Math.round(cx)}:${Math.round(cy)}`,
+        kind: 'tag',
+        tankId: tank.id,
+        text: clean,
+        anchorX,
+        anchorY,
+        idealX: cx,
+        idealY: cy,
+        priority: basePriority + (style.isKey ? 18 : 0),
+        alpha: style.alpha,
+        scale: Math.min(1.25, labelScale * style.scale * scaleMult),
+        color: borderColor,
+        textColor,
+        isKey: false,
+      });
+    } else {
+      drawTagPill(
+        ctx,
+        clean,
+        cx,
+        cy,
+        hexToRgba(borderColor, 0.82),
+        textColor,
+        arenaW,
+        arenaH,
+        labelScale * scaleMult,
+        boostFor(tank.id)
+      );
+    }
+  };
 
   // PASS 1: Tile heatmaps / search frontiers / danger & safe zones
   for (let i = 0; i < activeTanks.length; i++) {
@@ -174,7 +222,8 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.tiles) || ov.tiles.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.18 : densityScale;
+    const boost = boostFor(tank.id);
+    if (boost <= 0.08) continue;
     ctx.save();
 
     for (let k = 0; k < ov.tiles.length; k++) {
@@ -257,7 +306,7 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.cones) || ov.cones.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.15 : densityScale;
+    const boost = boostFor(tank.id);
     for (let cIdx = 0; cIdx < ov.cones.length; cIdx++) {
       const cone = ov.cones[cIdx];
       const spread = Math.max(0.05, cone.spread || 0.33);
@@ -294,18 +343,7 @@ export function renderMindRayUnderlay(
       if (cone.label) {
         const lx = cone.x + Math.cos(cone.angle) * (radius * 0.68);
         const ly = cone.y + Math.sin(cone.angle) * (radius * 0.68);
-        drawTagPill(
-          ctx,
-          cone.label,
-          lx,
-          ly,
-          hexToRgba(tank.color, 0.8),
-          '#ffffff',
-          arenaW,
-          arenaH,
-          labelScale,
-          boost
-        );
+        emitTag(tank, cone.label, lx, ly, lx, ly, tank.color, '#ffffff', 42);
       }
     }
   }
@@ -316,7 +354,7 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.rings) || ov.rings.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.15 : densityScale;
+    const boost = boostFor(tank.id);
     for (let rIdx = 0; rIdx < ov.rings.length; rIdx++) {
       const ring = ov.rings[rIdx];
       const rad = Math.max(8, ring.radius || 40);
@@ -383,17 +421,16 @@ export function renderMindRayUnderlay(
       ctx.restore();
 
       if (ring.label) {
-        drawTagPill(
-          ctx,
+        emitTag(
+          tank,
           ring.label,
           ring.x,
           ring.y - rad - 9,
-          hexToRgba(ringCol, 0.85),
+          ring.x,
+          ring.y - rad,
+          ringCol,
           '#ffffff',
-          arenaW,
-          arenaH,
-          labelScale,
-          boost
+          kind === 'blast' ? 46 : 36
         );
       }
     }
@@ -405,7 +442,7 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.paths) || ov.paths.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.18 : densityScale;
+    const boost = boostFor(tank.id);
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -481,18 +518,7 @@ export function renderMindRayUnderlay(
           ctx.stroke();
           ctx.restore();
 
-          drawTagPill(
-            ctx,
-            `B${j}`,
-            bp.x,
-            bp.y - 12,
-            hexToRgba(tank.color, 0.9),
-            '#E0FFFF',
-            arenaW,
-            arenaH,
-            labelScale * 0.92,
-            boost
-          );
+          emitTag(tank, `B${j}`, bp.x, bp.y - 12, bp.x, bp.y, tank.color, '#E0FFFF', 34, 0.9);
         }
       } else if (path.style === 'homing') {
         // Curved FlowField Vector Seeker prediction spline
@@ -620,7 +646,7 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.vectors) || ov.vectors.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.18 : densityScale;
+    const boost = boostFor(tank.id);
 
     for (let vIdx = 0; vIdx < ov.vectors.length; vIdx++) {
       const vec = ov.vectors[vIdx];
@@ -661,7 +687,7 @@ export function renderMindRayUnderlay(
     const ov = overlays[tank.id];
     if (!ov || !Array.isArray(ov.markers) || ov.markers.length === 0) continue;
 
-    const boost = spotlightTankId === tank.id ? 1.18 : densityScale;
+    const boost = boostFor(tank.id);
 
     for (let mIdx = 0; mIdx < ov.markers.length; mIdx++) {
       const m = ov.markers[mIdx];
@@ -717,20 +743,78 @@ export function renderMindRayUnderlay(
       ctx.restore();
 
       if (m.label) {
-        drawTagPill(
-          ctx,
+        emitTag(
+          tank,
           m.label,
           m.x,
           m.y - rad - 10,
-          m.kind === 'trap' ? 'rgba(255, 23, 68, 0.85)' : hexToRgba(tank.color, 0.82),
+          m.x,
+          m.y - rad * 0.5,
+          m.kind === 'trap' ? '#FF1744' : tank.color,
           m.kind === 'trap' ? '#FFE0E6' : '#ffffff',
-          arenaW,
-          arenaH,
-          labelScale,
-          boost
+          m.kind === 'trap' || m.kind === 'intercept' ? 48 : 38
         );
       }
     }
+  }
+}
+
+/**
+ * Collect floating diegetic intent pill candidates into a unified label declutter queue.
+ * Dynamically adapts vertical offset to each tank's variable radius (e.g., dart vs boss).
+ * @param {any} snapshot
+ * @param {Record<string, import('../core/constants.js').MindRayOverlay>} overlays
+ * @param {ReadonlySet<string>} enabledTankIds
+ * @param {any} focusCtx
+ * @param {number} labelScale
+ * @param {any[]} outCandidates
+ */
+export function collectMindRayIntentLabels(
+  snapshot,
+  overlays,
+  enabledTankIds,
+  focusCtx,
+  labelScale,
+  outCandidates
+) {
+  if (!overlays || !enabledTankIds || enabledTankIds.size === 0) return;
+
+  const baseScale = Math.min(1.26, Math.max(0.95, labelScale));
+  for (let i = 0; i < snapshot.tanks.length; i++) {
+    const tank = snapshot.tanks[i];
+    if (!tank.alive || !enabledTankIds.has(tank.id)) continue;
+    const raw = overlays[tank.id]?.intentLabel;
+    const label = String(raw || '').trim().slice(0, 26);
+    if (!label) continue;
+
+    const style = focusCtx
+      ? focusCtx.getLabelStyle(tank.id, 'intent')
+      : { alpha: 0.92, scale: 1, keep: true, isKey: false };
+    if (!style.keep) continue;
+
+    const isFocused = focusCtx?.focusTankId === tank.id;
+    const isLeader = focusCtx?.leaderTankId === tank.id;
+    const r = tank.radius || 14;
+    const priority = isFocused ? 98 : isLeader ? 90 : 68;
+
+    outCandidates.push({
+      id: `intent:${tank.id}`,
+      kind: 'intent',
+      tankId: tank.id,
+      text: label,
+      anchorX: tank.x,
+      anchorY: tank.y - r - 4,
+      idealX: tank.x,
+      idealY: tank.y - r - 18,
+      priority,
+      alpha: style.alpha,
+      scale: baseScale * style.scale,
+      color: tank.color,
+      textColor: tank.color,
+      bgAlpha: isFocused ? 0.96 : isLeader ? 0.93 : 0.88,
+      borderWidth: isFocused ? 1.6 : isLeader ? 1.35 : 1.05,
+      isKey: isFocused || isLeader,
+    });
   }
 }
 

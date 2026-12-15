@@ -245,7 +245,7 @@ export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
 export const DEFAULT_MAX_TICKS = 1800; // 60 seconds at 30 Hz
 export const DEFAULT_STORM_START_TICK = 600; // Round 1 / Classic Parity default (20s)
-export const OVERDRIVE_FFA_STORM_START_TICK = 1140; // Round 2 Overdrive FFA tiebreaker (38s)
+export const OVERDRIVE_FFA_STORM_START_TICK = 1200; // Round 3 Overdrive FFA tiebreaker (40s)
 
 export const ARENA_COLS = 24;
 export const ARENA_ROWS = 16;
@@ -278,7 +278,7 @@ export const BRICK_MAX_HP = 50; // 2 standard hits to breach
 // Pickups
 export const PICKUP_RADIUS = 13;
 export const PICKUP_HEAL_AMOUNT = 30; // Round 1 classic heal
-export const PICKUP_OVERDRIVE_HEAL_AMOUNT = 35; // Round 2 Nano-Repair heal
+export const PICKUP_OVERDRIVE_HEAL_AMOUNT = 95; // Round 3 Nano-Repair heal
 export const PICKUP_SHIELD_AMOUNT = 40;
 export const PICKUP_OVERCHARGE_TICKS = 180; // 6s
 export const PICKUP_HASTE_TICKS = 150; // 5s
@@ -300,7 +300,7 @@ export const PORTAL_COOLDOWN_TICKS = 45; // 1.5s warp immunity
 
 // Storm ring
 export const STORM_MIN_RADIUS = 24;
-export const STORM_DAMAGE_PER_SEC = 18;
+export const STORM_DAMAGE_PER_SEC = 34;
 export const STORM_DAMAGE_PER_TICK = STORM_DAMAGE_PER_SEC * DT;
 
 // Perception & acoustic events
@@ -308,4 +308,4 @@ export const SHOT_HEARING_RANGE = 680;
 export const DEFAULT_FOG_RADIUS = 280;
 export const RECENT_EVENT_WINDOW = 18; // ticks kept in tank observation buffer
 
-export const SIM_VERSION = '0.2.0';
+export const SIM_VERSION = '0.3.0';
