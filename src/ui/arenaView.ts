@@ -1,0 +1,547 @@
+import { BRAINS, getBrain } from '../brains';
+import type { Genome } from '../brains/darwin';
+import { Match } from '../engine/match';
+import type { Frame, MatchResult, Thought } from '../engine/types';
+import { clock, commentate, keyMoments, type Comment, type TankMeta } from '../narrate/commentator';
+import { getPreset, PRESETS } from '../modes/presets';
+import { arenaLink, entrantFor, esc, h, parseGenome } from './dom';
+import { ArenaRenderer, type RenderOptions } from './render';
+
+interface Loaded {
+  match: Match;
+  frames: Frame[];
+  result: MatchResult;
+  meta: TankMeta[];
+  comments: Comment[];
+  moments: Comment[];
+}
+
+const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+
+export function mountArena(root: HTMLElement, params: URLSearchParams): () => void {
+  // ---- State --------------------------------------------------------------
+  let seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e6);
+  let lineup = (params.get('lineup') ?? 'ariadne,sentinel,magnet,oracle,darwin,vendetta').split(',').filter((id) => BRAINS.some((b) => b.id === id)).slice(0, 6);
+  if (lineup.length < 2) lineup = ['ariadne', 'oracle'];
+  let rules = getPreset(params.get('rules')).id;
+  const genome: Genome | undefined = parseGenome(params.get('genome'));
+  const autoplay = params.get('play') === '1';
+
+  let loaded: Loaded | null = null;
+  let index = 0;
+  let playing = false;
+  let speed = 1;
+  let acc = 0;
+  let maxSeen = 0;
+  let focus: number | null = null;
+  let slowmoUntil: number | null = null;
+  let prediction: number | null | undefined; // undefined = not asked yet
+  let showAllMarkers = false;
+  const opts: RenderOptions = { paths: true, aim: true, forces: true, ghosts: true, bubbles: 'focus' };
+  let raf = 0;
+  let last = performance.now();
+  let feedCount = -1;
+
+  // ---- Layout -------------------------------------------------------------
+  const canvas = h('canvas') as HTMLCanvasElement;
+  const renderer = new ArenaRenderer(canvas);
+  const overlay = h('div.overlay', { style: 'display:none' });
+  const stage = h('div.stage', {}, canvas, overlay);
+  const chips = h('div.chips');
+  const seedInput = h('input', { type: 'number', value: seed, title: 'Map + match seed' }) as HTMLInputElement;
+  const rulesSel = h('select', { title: 'Rule preset' }, ...PRESETS.map((p) => h('option', { value: p.id, selected: p.id === rules }, p.name))) as HTMLSelectElement;
+  const rulesBlurb = h('span.dim', { style: 'font-size:12px' });
+  const playBtn = h('button', { title: 'Space' }, '▶') as HTMLButtonElement;
+  const speedSel = h('select', {}, ...SPEEDS.map((s) => h('option', { value: s, selected: s === 1 }, `${s}×`))) as HTMLSelectElement;
+  const scrub = h('input', { type: 'range', min: 0, max: 0, value: 0 }) as HTMLInputElement;
+  const markers = h('div');
+  const timeline = h('div.timeline', {}, markers, scrub);
+  const clockEl = h('span.clock');
+  const feed = h('div.feed');
+  const highlights = h('div.highlights');
+  const minds = h('div.minds');
+  const toggles = h('div.toggles');
+
+  const runBtn = h('button.primary', { onclick: () => start() }, 'Run match');
+  const diceBtn = h('button', { title: 'New random seed', onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, '🎲 New seed');
+  const shareBtn = h('button', { title: 'Copy a link that reproduces this exact match', onclick: () => share() }, '🔗 Share');
+
+  root.replaceChildren(
+    h('div.setup', {},
+      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'LINEUP (2–6 brains · click to add/remove · shift-click for a clone)'), chips),
+      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'SEED'), seedInput),
+      h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'RULES'), rulesSel),
+      h('div.row', { style: 'align-self:flex-end' }, runBtn, diceBtn, shareBtn),
+      h('div', { style: 'flex-basis:100%' }, rulesBlurb),
+    ),
+    h('div.arena-grid', {},
+      h('div', {},
+        stage,
+        h('div.transport', {},
+          h('button', { title: 'Back 1 s', onclick: () => seek(index - 30) }, '⏪'),
+          playBtn,
+          h('button', { title: 'Step one tick (→)', onclick: () => { playing = false; seek(index + 1); } }, '⏭'),
+          speedSel,
+          timeline,
+          clockEl,
+        ),
+        toggles,
+        h('div.below', {},
+          h('div.card', {}, h('h3', {}, '🎙 Commentary'), feed),
+          h('div.card', {}, h('h3', {}, '⭐ Key moments'), h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'Slow-motion replays of the moments that decided the match. Spoiler-free: they appear once you have watched them.'), highlights),
+        ),
+      ),
+      h('div', {}, h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'MINDS: what each brain is thinking right now (click to focus)'), minds),
+    ),
+  );
+
+  const toggle = (label: string, get: () => boolean, set: (v: boolean) => void, title: string) => {
+    const cb = h('input', { type: 'checkbox', checked: get(), onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); draw(); } });
+    return h('label', { title }, cb, label);
+  };
+  toggles.append(
+    h('span', {}, 'Overlays:'),
+    toggle('Planned paths', () => opts.paths, (v) => (opts.paths = v), 'A* routes and patrol paths'),
+    toggle('Aim & targets', () => opts.aim, (v) => (opts.aim = v), 'Where each cannon is trying to hit'),
+    toggle('Force vectors', () => opts.forces, (v) => (opts.forces = v), 'Potential-field forces'),
+    toggle('Predictions', () => opts.ghosts, (v) => (opts.ghosts = v), 'Minimax lookahead ghosts'),
+    toggle('All speech bubbles', () => opts.bubbles === 'all', (v) => (opts.bubbles = v ? 'all' : 'focus'), 'Show every intent at once'),
+    toggle('Show all key-moment markers (spoilers)', () => showAllMarkers, (v) => { showAllMarkers = v; renderMarkers(); renderHighlights(); }, 'Reveal where the action is'),
+  );
+
+  // ---- Setup controls -------------------------------------------------------
+  function renderChips() {
+    chips.replaceChildren(
+      ...BRAINS.map((b) => {
+        const n = lineup.filter((id) => id === b.id).length;
+        return h(`span.chip${n ? '.on' : ''}`, {
+          style: `color:${b.color}`,
+          title: `${b.algorithm}: ${b.description}\nClick to add/remove. Shift-click adds a duplicate.`,
+          onclick: (e: MouseEvent) => {
+            const i = lineup.lastIndexOf(b.id);
+            if (e.shiftKey) {
+              if (lineup.length < 6) lineup.push(b.id);
+            } else if (i >= 0) {
+              if (lineup.length > 2) lineup.splice(i, 1);
+            } else if (lineup.length < 6) lineup.push(b.id);
+            renderChips();
+          },
+        }, h('span.dot', { style: `background:${b.color}` }), h('span', { style: 'color:var(--text)' }, b.name), h('span.count', {}, n > 1 ? `×${n}` : b.algorithm));
+      }),
+    );
+  }
+  rulesSel.onchange = () => {
+    rules = rulesSel.value;
+    rulesBlurb.textContent = getPreset(rules).blurb;
+  };
+  rulesBlurb.textContent = getPreset(rules).blurb;
+  playBtn.onclick = () => togglePlay();
+  speedSel.onchange = () => {
+    speed = Number(speedSel.value);
+    slowmoUntil = null;
+  };
+  scrub.oninput = () => {
+    playing = false;
+    seek(Number(scrub.value));
+  };
+  canvas.onclick = (ev) => {
+    if (!loaded) return;
+    const p = renderer.toWorld(ev, loaded.match.map);
+    const f = loaded.frames[index];
+    let best: number | null = null;
+    let bd = 0.9;
+    for (const t of f.tanks) {
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = t.id;
+      }
+    }
+    setFocus(best === focus ? null : best);
+  };
+
+  // ---- Match lifecycle ------------------------------------------------------
+  function start() {
+    seed = Number(seedInput.value) >>> 0;
+    if (lineup.length < 2) return;
+    const entrants = lineup.map((id) => entrantFor(id, genome));
+    const t0 = performance.now();
+    const match = new Match({ seed, entrants, config: getPreset(rules).config, record: true });
+    const result = match.run();
+    const meta: TankMeta[] = match.tanks.map((t, i) => {
+      const f = getBrain(lineup[i]);
+      return { name: t.name, algorithm: f.algorithm, color: f.color, lessons: f.lessons };
+    });
+    const comments = commentate(match.frames, meta, match.map, seed, result);
+    loaded = { match, frames: match.frames, result, meta, comments, moments: keyMoments(comments) };
+    console.info(`[tankflow] simulated ${result.ticks} ticks in ${(performance.now() - t0).toFixed(0)} ms, hash ${result.hash}`);
+    history.replaceState(null, '', arenaLink({ seed, lineup, rules, genome }));
+    index = 0;
+    maxSeen = 0;
+    focus = null;
+    slowmoUntil = null;
+    feedCount = -1;
+    scrub.max = String(match.frames.length - 1);
+    buildMinds();
+    renderMarkers();
+    renderHighlights();
+    prediction = undefined;
+    playing = false;
+    if (autoplay && !raf) {
+      prediction = null;
+      playing = true;
+      overlay.style.display = 'none';
+    } else askPrediction();
+    draw();
+  }
+
+  function askPrediction() {
+    if (!loaded) return;
+    overlay.style.display = '';
+    overlay.replaceChildren(
+      h('div.box', {},
+        h('h2', {}, 'Who wins? Call it.'),
+        h('div.dim', {}, 'Same seed, same match, every time. Make your prediction, then watch the algorithms think.'),
+        h('div.picks', {}, ...loaded.match.tanks.map((t, i) => h('button', { style: `border-color:${loaded!.meta[i].color};color:${loaded!.meta[i].color}`, onclick: () => { prediction = i; go(); } }, `${t.name}`))),
+        h('button.primary', { onclick: () => { prediction = null; go(); } }, 'Just watch ▶'),
+      ),
+    );
+    const go = () => {
+      overlay.style.display = 'none';
+      playing = true;
+    };
+  }
+
+  function showResult() {
+    if (!loaded) return;
+    const r = loaded.result;
+    const w = r.winner;
+    const called = prediction !== null && prediction !== undefined ? (prediction === w ? '✅ You called it!' : `❌ You picked ${loaded.match.tanks[prediction].name}.`) : '';
+    const title = w === null ? 'Draw!' : `${loaded.match.tanks[w].name} wins!`;
+    const sub = w === null ? 'Nobody survived, or HP was tied at the final whistle.' : r.reason === 'timeout' ? 'On remaining HP at the final whistle.' : 'Last tank standing.';
+    overlay.style.display = '';
+    overlay.replaceChildren(
+      h('div.box', {},
+        h('h2', { style: w !== null ? `color:${loaded.meta[w].color}` : '' }, title),
+        h('div.dim', {}, sub),
+        called ? h('div', { style: 'margin-top:8px;font-weight:600' }, called) : null,
+        h('div.dim.mono', { style: 'margin-top:8px;font-size:12px' }, `seed ${r.seed} · ${clock(r.ticks)} · state hash ${r.hash}`),
+        h('div.picks', {},
+          h('button', { onclick: () => { overlay.style.display = 'none'; playHighlight(0); } }, '⭐ Replay key moments'),
+          h('button', { onclick: () => { overlay.style.display = 'none'; seek(0); playing = true; } }, '↺ Watch again'),
+          h('button.primary', { onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, 'Rematch on a new map'),
+        ),
+        h('button', { onclick: () => (overlay.style.display = 'none') }, 'Close'),
+      ),
+    );
+  }
+
+  function share() {
+    const url = location.href.split('#')[0] + arenaLink({ seed, lineup, rules, genome });
+    navigator.clipboard?.writeText(url).then(
+      () => (shareBtn.textContent = '✓ Link copied'),
+      () => prompt('Copy this link:', url),
+    );
+    setTimeout(() => (shareBtn.textContent = '🔗 Share'), 1500);
+  }
+
+  // ---- Playback -------------------------------------------------------------
+  function togglePlay() {
+    if (!loaded) return;
+    if (index >= loaded.frames.length - 1) seek(0);
+    playing = !playing;
+    overlay.style.display = 'none';
+  }
+
+  function seek(i: number) {
+    if (!loaded) return;
+    index = Math.max(0, Math.min(loaded.frames.length - 1, Math.round(i)));
+    acc = 0;
+    draw();
+  }
+
+  function setFocus(id: number | null) {
+    focus = id;
+    draw();
+  }
+
+  function playHighlight(k: number) {
+    if (!loaded) return;
+    const m = loaded.moments[k];
+    if (!m) return;
+    seek(m.tick - 75);
+    slowmoUntil = m.tick + 20;
+    speed = 0.25;
+    speedSel.value = '0.25';
+    if (m.tanks.length) focus = m.tanks[0];
+    playing = true;
+  }
+
+  function loop(now: number) {
+    const dt = Math.min(100, now - last);
+    last = now;
+    if (loaded && playing) {
+      acc += (dt / 1000) * 30 * speed;
+      const steps = Math.floor(acc);
+      if (steps > 0) {
+        acc -= steps;
+        index = Math.min(loaded.frames.length - 1, index + steps);
+        if (slowmoUntil !== null && loaded.frames[index].tick >= slowmoUntil) {
+          slowmoUntil = null;
+          speed = 1;
+          speedSel.value = '1';
+          playing = false;
+        }
+        if (index >= loaded.frames.length - 1) {
+          playing = false;
+          showResult();
+        }
+        draw();
+      }
+    }
+    raf = requestAnimationFrame(loop);
+  }
+
+  function draw() {
+    if (!loaded) return;
+    const f = loaded.frames[index];
+    if (index > maxSeen) {
+      const grew = loaded.moments.some((m) => m.tick > loaded!.frames[maxSeen].tick && m.tick <= f.tick);
+      maxSeen = index;
+      if (grew) {
+        renderMarkers();
+        renderHighlights();
+      }
+    }
+    renderer.draw(loaded.match.map, loaded.frames, index, loaded.meta, opts, focus);
+    scrub.value = String(index);
+    playBtn.textContent = playing ? '⏸' : '▶';
+    clockEl.textContent = `${clock(f.tick)} / ${clock(loaded.result.ticks)}`;
+    updateMinds(f);
+    renderFeed(f.tick);
+  }
+
+  // ---- Mind panels ---------------------------------------------------------
+  let mindEls: { root: HTMLElement; update: (f: Frame) => void }[] = [];
+  function buildMinds() {
+    if (!loaded) return;
+    mindEls = loaded.match.tanks.map((t, i) => {
+      const m = loaded!.meta[i];
+      const badge = h('span.badge');
+      const hp = h('div');
+      const intent = h('div.intent');
+      const body = h('div');
+      const stats = h('div.stats');
+      const root = h('div.mind', { style: `--c:${m.color}`, onclick: () => setFocus(focus === i ? null : i) },
+        h('div.head', {}, h('span.name', {}, t.name), h('span.algo', {}, m.algorithm), badge),
+        h('div.hp', {}, hp),
+        intent,
+        body,
+        stats,
+      );
+      let lastThought: Thought | null | undefined;
+      let lastAlive: boolean | undefined;
+      let lastHp = -1;
+      const update = (f: Frame) => {
+        const tv = f.tanks[i];
+        root.classList.toggle('focus', focus === i);
+        root.classList.toggle('dead', !tv.alive);
+        if (tv.hp !== lastHp) {
+          hp.style.width = `${Math.max(0, tv.hp)}%`;
+          lastHp = tv.hp;
+        }
+        const th = f.thoughts[i];
+        const s = statsAt(f.tick, i);
+        stats.textContent = `HP ${Math.ceil(tv.hp)} · shots ${s.shots} · hits ${s.hits} · kills ${s.kills}`;
+        if (th === lastThought && tv.alive === lastAlive) return;
+        lastThought = th;
+        lastAlive = tv.alive;
+        if (!tv.alive) {
+          badge.textContent = 'DESTROYED';
+          intent.textContent = th ? `Last thought: ${th.intent}` : '';
+          body.replaceChildren();
+          return;
+        }
+        badge.textContent = th?.state ?? '…';
+        intent.textContent = th ? th.intent : 'Waiting for first decision…';
+        body.replaceChildren(...renderThoughtDetails(th));
+      };
+      return { root, update };
+    });
+    minds.replaceChildren(...mindEls.map((m) => m.root));
+  }
+
+  // Cumulative stats at a tick, derived from the event log (so scrubbing works).
+  const statsCache = new Map<number, { shots: number; hits: number; kills: number }[]>();
+  function statsAt(tick: number, id: number) {
+    if (!loaded) return { shots: 0, hits: 0, kills: 0 };
+    let s = statsCache.get(tick);
+    if (!s) {
+      s = loaded.match.tanks.map(() => ({ shots: 0, hits: 0, kills: 0 }));
+      for (const e of loaded.match.events) {
+        if (e.tick >= tick) break;
+        if (e.type === 'shot') s[e.tank].shots++;
+        else if (e.type === 'hit') s[e.shooter].hits++;
+        else if (e.type === 'kill' && e.killer !== null) s[e.killer].kills++;
+      }
+      if (statsCache.size > 200) statsCache.clear();
+      statsCache.set(tick, s);
+    }
+    return s[id];
+  }
+
+  function updateMinds(f: Frame) {
+    for (const m of mindEls) m.update(f);
+  }
+
+  // ---- Commentary & highlights --------------------------------------------
+  function renderFeed(tick: number) {
+    if (!loaded) return;
+    const visible = loaded.comments.filter((c) => c.tick <= tick);
+    if (visible.length === feedCount) return;
+    const fresh = visible.length > feedCount && feedCount >= 0;
+    const prevCount = feedCount;
+    feedCount = visible.length;
+    feed.replaceChildren(
+      ...visible
+        .slice(-60)
+        .reverse()
+        .map((c, i) =>
+          h(`div.line.k-${c.kind}.i${c.importance}${fresh && i < visible.length - prevCount ? '.fresh' : ''}`, { title: 'Jump here', onclick: () => { playing = false; seek(Math.max(0, c.tick - 45)); } },
+            h('span.t', {}, clock(c.tick)),
+            ...colorNames(c.text),
+          ),
+        ),
+    );
+  }
+
+  function colorNames(text: string): (Node | string)[] {
+    if (!loaded) return [text];
+    let html = esc(text);
+    loaded.meta.forEach((m) => {
+      html = html.split(esc(m.name)).join(`<b style="color:${m.color}">${esc(m.name)}</b>`);
+    });
+    const span = h('span', { html });
+    return [span];
+  }
+
+  function visibleMoments() {
+    if (!loaded) return [];
+    const seenTick = loaded.frames[maxSeen].tick;
+    return loaded.moments.map((m, k) => ({ m, k })).filter(({ m }) => showAllMarkers || m.tick <= seenTick);
+  }
+
+  function renderMarkers() {
+    if (!loaded) return;
+    const total = loaded.frames.length - 1;
+    markers.replaceChildren(
+      ...visibleMoments().map(({ m, k }) => {
+        const c = m.tanks.length ? loaded!.meta[m.tanks[0]].color : '#fff';
+        return h('div.marker', { style: `left:${(100 * Math.min(total, m.tick)) / total}%;background:${c}`, title: `${clock(m.tick)} ${m.text}`, onclick: () => playHighlight(k) });
+      }),
+    );
+  }
+
+  function renderHighlights() {
+    const vm = visibleMoments();
+    highlights.replaceChildren(
+      ...(vm.length
+        ? vm.map(({ m, k }) => h('button', { onclick: () => playHighlight(k) }, h('span.mono.dim', {}, `▶ ${clock(m.tick)} `), m.text))
+        : [h('div.dim', {}, 'Nothing decisive yet…')]),
+    );
+  }
+
+  // ---- Keyboard -----------------------------------------------------------
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.code === 'ArrowRight') {
+      playing = false;
+      seek(index + (e.shiftKey ? 30 : 1));
+    } else if (e.code === 'ArrowLeft') {
+      playing = false;
+      seek(index - (e.shiftKey ? 30 : 1));
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  const onResize = () => draw();
+  window.addEventListener('resize', onResize);
+
+  renderChips();
+  start();
+  raf = requestAnimationFrame(loop);
+  return () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', onResize);
+  };
+}
+
+/** Generic rendering of the optional Thought fields. Works for any brain. */
+export function renderThoughtDetails(th: Thought | null): HTMLElement[] {
+  if (!th) return [];
+  const out: HTMLElement[] = [];
+  if (th.fsm) {
+    out.push(h('div.section-label', {}, 'State machine'));
+    out.push(h('div.fsm', {}, ...th.fsm.states.map((s) => h(`span${s === th.fsm!.current ? '.on' : ''}`, {}, s))));
+    if (th.fsm.transition) out.push(h('div.why', {}, `Last switch: ${th.fsm.transition}`));
+  }
+  if (th.options?.length) {
+    const scores = th.options.map((o) => o.score);
+    const lo = Math.min(0, ...scores);
+    const hi = Math.max(...scores);
+    const span = hi - lo || 1;
+    out.push(h('div.section-label', {}, optionsTitle(th)));
+    out.push(
+      h('div.opts', {},
+        ...th.options.slice(0, 6).flatMap((o) => [
+          h(`span.l${o.chosen ? '.on' : ''}`, { title: o.note ?? '' }, `${o.chosen ? '▸ ' : ''}${o.label}`),
+          h('div.b', { title: o.note ?? '' }, h(`div${o.chosen ? '.on' : ''}`, { style: `width:${Math.max(3, ((o.score - lo) / span) * 100)}%` })),
+          h('span.v', { title: o.note ?? '' }, o.score.toFixed(2)),
+        ]),
+      ),
+    );
+    const notes = th.options.find((o) => o.chosen)?.note;
+    if (notes) out.push(h('div.why', {}, notes));
+  }
+  if (th.vectors?.length) {
+    out.push(h('div.section-label', {}, 'Forces (potential field)'));
+    const forces = th.vectors.filter((v) => v.label !== 'resultant').sort((a, b) => Math.hypot(b.dx, b.dy) - Math.hypot(a.dx, a.dy)).slice(0, 5);
+    const max = Math.max(0.01, ...forces.map((v) => Math.hypot(v.dx, v.dy)));
+    out.push(
+      h('div.opts', {},
+        ...forces.flatMap((v) => [
+          h('span.l', { style: `color:${v.color}` }, v.label),
+          h('div.b', {}, h('div.on', { style: `width:${(Math.hypot(v.dx, v.dy) / max) * 100}%;background:${v.color}` })),
+          h('span.v', {}, Math.hypot(v.dx, v.dy).toFixed(2)),
+        ]),
+      ),
+    );
+  }
+  if (th.gauges) {
+    const entries = Object.entries(th.gauges);
+    out.push(h('div.section-label', {}, entries.length > 4 ? 'Genome (evolved weights)' : 'Mood'));
+    out.push(
+      h('div.opts', {},
+        ...entries.flatMap(([k, v]) => [h('span.l', {}, k), h('div.b', {}, h('div.on', { style: `width:${Math.max(2, v * 100)}%` })), h('span.v', {}, v.toFixed(2))]),
+      ),
+    );
+  }
+  return out;
+}
+
+function optionsTitle(th: Thought): string {
+  switch (th.state) {
+    case 'MINIMAX':
+      return 'Minimax: worst-case value of each move';
+    case 'HUNT':
+    case 'SHOOT':
+      return 'Target ranking (A* path cost + HP)';
+    default:
+      if (th.gauges && 'anger' in th.gauges) return 'Grudge ledger (damage owed)';
+      if (th.gauges) return 'Utility of each behaviour';
+      return 'Options considered';
+  }
+}
