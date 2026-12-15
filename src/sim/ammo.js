@@ -85,7 +85,6 @@ function fireSpread(state, tank, events, hitTank, dmgBoost) {
 	const cells = [
 		{ x: tank.x + d.x, y: tank.y + d.y, dir: tank.dir },
 		{ x: tank.x + d.x + DIRS[perp[0]].x, y: tank.y + d.y + DIRS[perp[0]].y, dir: tank.dir },
-		{ x: tank.x + d.x + DIRS[perp[1]].x, y: tank.y + d.y + DIRS[perp[1]].y, dir: tank.dir },
 	];
 	events.push({ tick: state.tick, type: "shot", tankId: tank.id, text: `${tank.name} dumps a scattergun` });
 	for (const c of cells) {
@@ -96,7 +95,7 @@ function fireSpread(state, tank, events, hitTank, dmgBoost) {
 			hitTank(state, victim, tank.id, events, 1 + dmgBoost);
 			continue;
 		}
-		spawnBullet(state, tank, c.x, c.y, c.dir, { kind: "spread", life: 6 });
+		spawnBullet(state, tank, c.x, c.y, c.dir, { kind: "spread", life: 4 });
 	}
 }
 
@@ -118,7 +117,7 @@ function fireArc(state, tank, events, dmgBoost) {
 		x: tx,
 		y: ty,
 		delay: 2,
-		dmg: 1 + dmgBoost,
+		dmg: 2 + dmgBoost,
 	});
 	state.nextBulletId += 1;
 	events.push({

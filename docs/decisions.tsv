@@ -11,3 +11,4 @@ ts	phase	decision	why	evidence	result
 2026-12-15T09:56:00Z	design	kept integer grid, tagged ammo, mode rules, FX from events	continuous physics would hide the algorithm. kits.js is the source of truth so hull and ammo stay coupled	src/sim/kits.js, ammo.js, modes.js	open
 2026-12-15T09:56:00Z	product	spectator call and jam live in the URL, cheer is cosmetic	a mid-match crate button that is not seeded would break rematch	src/ui/app.js writeUrl	open
 2026-12-15T09:56:00Z	balance	win-rate decision: no name above ~45% overall, every name wins at least once	explain-the-number: 20 seeds x 4 modes, stride 17	scripts/win-rates.mjs	open
+2026-12-15T17:41:00Z	balance	fog search + 90-tick cap, vice stride and +1 hp for MIRA, scatter two short pellets	fog mean 123 and MIRA 55% were leftover-HP timeouts; vice 0% was stride-2 in a shotgun yard	docs/win-rates.md after 80-match batch	overall 18-32, fog 42 ticks max 40%, vice MIRA 15%

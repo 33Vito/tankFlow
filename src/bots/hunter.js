@@ -21,6 +21,21 @@ export function createHunter() {
 			const face = faceToward(me, target) || me.dir;
 			const aligned = me.x === target.x || me.y === target.y;
 
+			if (view.mode === "vice" && dist > 3) {
+				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+				return {
+					move: stepToward(view.grid, me, core, occupied),
+					face,
+					fire: Boolean(los && aligned),
+					intent: {
+						label: "pocket",
+						reason: "the vice is closing, take the core then spray",
+						aimId: target.id,
+						path: [me, core],
+					},
+				};
+			}
+
 			if (los && aligned) {
 				const move = dist > 2 ? stepToward(view.grid, me, target, occupied) : "stay";
 				return {

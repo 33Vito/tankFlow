@@ -349,6 +349,7 @@ canvas {
 	display: grid;
 	grid-template-columns: 44px 44px 44px minmax(44px, 1fr);
 	grid-template-areas:
+		"hint hint hint hint"
 		". n . fire"
 		"w . e fire"
 		". s . fire";
@@ -359,6 +360,15 @@ canvas {
 	border-radius: 14px;
 	background: #0c1219;
 	max-width: 280px;
+}
+
+.stick-hint {
+	grid-area: hint;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.3;
+	color: var(--you, #3db9ff);
+	overflow-wrap: anywhere;
 }
 
 .stick[hidden] {

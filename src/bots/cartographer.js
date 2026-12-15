@@ -3,6 +3,8 @@ import { bfsPath, lineOfSight, manhattan } from "../sim/geo.js";
 export function createCartographer() {
 	/** @type {{x:number,y:number}|null} */
 	let nest = null;
+	/** @type {{x:number,y:number,id:string,name:string}|null} */
+	let lastSeen = null;
 	return {
 		id: "cartographer",
 		name: "MIRA",
@@ -11,16 +13,16 @@ export function createCartographer() {
 		color: "#00f5c8",
 		step(view) {
 			const me = view.self;
-			if (view.enemies.length === 0 && view.mode !== "beacon") {
-				return {
-					move: "stay",
-					fire: false,
-					intent: { label: "mapped", reason: "arena is empty", aimId: null, path: [] },
-				};
-			}
-
 			const occupied = new Set(view.enemies.map((e) => `${e.x},${e.y}`));
-			const preferred = preferredNest(view, me);
+			const visible = [...view.enemies].sort(
+				(a, b) => manhattan(me, a) - manhattan(me, b) || a.id.localeCompare(b.id),
+			);
+			if (visible[0]) lastSeen = { x: visible[0].x, y: visible[0].y, id: visible[0].id, name: visible[0].name };
+			const target = visible[0] || null;
+			const hunt = target || lastSeen;
+			const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
+
+			const preferred = preferredNest(view);
 			let best = preferred;
 			let bestScore = preferred ? 999 : -Infinity;
 			if (!preferred) {
@@ -38,28 +40,44 @@ export function createCartographer() {
 			}
 
 			if (!nest || (preferred && (nest.x !== preferred.x || nest.y !== preferred.y))) {
-				nest = best || me;
+				nest = best || core;
 			} else if (!preferred && nestScore(view, nest.x, nest.y, me) < bestScore - 4) {
-				nest = best || me;
+				nest = best || core;
 			}
-			const path = bfsPath(view.grid, me.x, me.y, nest.x, nest.y, occupied);
-			const target = [...view.enemies].sort(
-				(a, b) => manhattan(me, a) - manhattan(me, b) || a.id.localeCompare(b.id),
-			)[0];
+
+			const dest =
+				view.mode === "fog" && hunt && !target
+					? { x: hunt.x, y: hunt.y }
+					: nest;
+			const path = bfsPath(view.grid, me.x, me.y, dest.x, dest.y, occupied);
 			const atNest = me.x === nest.x && me.y === nest.y;
-			const move = !atNest && path.length >= 2 ? dirFromTo(me, path[1]) : "stay";
-			const face = target ? faceOrtho(me, target) : undefined;
+			const move = path.length >= 2 && (me.x !== dest.x || me.y !== dest.y) ? dirFromTo(me, path[1]) : "stay";
+			const face = hunt ? faceOrtho(me, hunt) : undefined;
+			const close = target && manhattan(me, target) <= 3;
+			const canVolley = Boolean(target) && (atNest || view.mode === "vice" || close);
 
 			return {
 				move,
 				face,
-				fire: Boolean(target && atNest),
+				fire: canVolley,
 				intent: {
-					label: atNest ? `mortar ${target ? target.name : ""}` : "path to nest",
-					reason: atNest
-						? `holding ${me.x},${me.y}, hanging an arc`
-						: `walking ${path.length} cells in the heavy hull`,
-					aimId: target ? target.id : null,
+					label: canVolley
+						? `mortar ${target.name}`
+						: view.mode === "vice"
+							? "stride"
+							: target
+								? "path to nest"
+								: "search",
+					reason: canVolley
+						? view.mode === "vice"
+							? `storm stride, hanging an arc on ${target.name}`
+							: close && !atNest
+								? `contact mortar on ${target.name}`
+								: `holding ${me.x},${me.y}, hanging an arc`
+						: hunt
+							? `walking ${path.length} cells in the heavy hull`
+							: "no contact, walk the middle",
+					aimId: target ? target.id : hunt ? hunt.id : null,
 					path,
 				},
 			};
@@ -67,18 +85,12 @@ export function createCartographer() {
 	};
 }
 
-function preferredNest(view, me) {
-	if (view.mode === "beacon") {
+function preferredNest(view) {
+	if (view.mode === "beacon" || view.mode === "vice" || view.mode === "fog") {
 		const cx = Math.floor(view.width / 2);
 		const cy = Math.floor(view.height / 2);
-		if (view.grid[cy][cx] === 0) return { x: cx, y: cy };
+		if (view.grid[cy] && view.grid[cy][cx] === 0) return { x: cx, y: cy };
 	}
-	if (view.mode === "vice" || view.mode === "fog") {
-		const cx = Math.floor(view.width / 2);
-		const cy = Math.floor(view.height / 2);
-		return { x: cx, y: cy };
-	}
-	void me;
 	return null;
 }
 

@@ -1,4 +1,4 @@
-const MAX_PARTICLES = 220;
+const MAX_PARTICLES = 96;
 
 /** @type {{x:number,y:number,vx:number,vy:number,life:number,max:number,color:string,size:number,kind:string}[]} */
 let particles = [];
@@ -17,29 +17,28 @@ export function ingestEvents(events, state, now, reduce) {
 	for (const e of events) {
 		const color = colorFor(state, e.tankId || e.targetId);
 		if (e.type === "shot" || e.type === "beam" || e.type === "arc") {
-			burst(e, state, color, reduce ? 4 : 14, 0.9);
-			if (!reduce) shake = Math.max(shake, 0.35);
+			burst(e, state, color, reduce ? 0 : 6, 0.7);
+			if (!reduce) shake = Math.max(shake, 0.22);
 		}
 		if (e.type === "hit") {
-			burst(e, state, color, reduce ? 6 : 22, 1.4);
-			if (!reduce) shake = Math.max(shake, 0.7);
+			burst(e, state, color, reduce ? 0 : 10, 1.1);
+			if (!reduce) shake = Math.max(shake, 0.45);
 		}
 		if (e.type === "kill" || e.type === "blast") {
-			burst(e, state, "#fff4c2", reduce ? 8 : 36, 2.1);
+			burst(e, state, "#fff4c2", reduce ? 0 : 16, 1.6);
 			if (!reduce) {
-				shake = Math.max(shake, 1.4);
-				slowUntil = now + 720;
-				focus = { x: e.x, y: e.y, until: now + 900 };
+				shake = Math.max(shake, 0.9);
+				slowUntil = now + 520;
+				focus = { x: e.x, y: e.y, until: now + 640 };
 			}
 		}
-		if (e.type === "brick") burst(e, state, "#8fd4ff", reduce ? 3 : 10, 0.8);
 		if (e.type === "emp" || e.type === "jam") {
-			burst(e, state, "#d24bff", reduce ? 6 : 18, 1.2);
+			burst(e, state, "#d24bff", reduce ? 0 : 8, 0.9);
 		}
-		if (e.type === "crate" || e.type === "surge") burst(e, state, "#ffe08a", reduce ? 4 : 12, 1);
+		if (e.type === "crate" || e.type === "surge") burst(e, state, "#ffe08a", reduce ? 0 : 6, 0.8);
 		if (e.type === "win") {
-			burst(e, state, color, reduce ? 10 : 40, 2.4);
-			if (!reduce) slowUntil = now + 1100;
+			burst(e, state, color, reduce ? 0 : 18, 1.8);
+			if (!reduce) slowUntil = now + 800;
 		}
 	}
 }

@@ -82,9 +82,9 @@ test("beacon awards score on the core and can end by score", () => {
 
 test("fog hides enemies out of line of sight", () => {
 	const map = parseMap(`
-#####
-#S#S#
-#####
+#########
+#S  #  S#
+#########
 `);
 	const match = createMatch({ seed: 1, mode: "fog", map, bots: [stillBot("A"), stillBot("B")] });
 	const view = makeView(match.state, match.state.tanks[0].id, () => 0.2);

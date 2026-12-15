@@ -1,5 +1,5 @@
 import { fireKit, occupant, stepArcs, stepBullets, stepMines } from "./ammo.js";
-import { DIRS, DIR_LIST, blocked, lineOfSight } from "./geo.js";
+import { DIRS, DIR_LIST, blocked, lineOfSight, manhattan } from "./geo.js";
 import { kitFor } from "./kits.js";
 import { mapForMode } from "./map.js";
 import { inStorm, isBeaconCell, parseMode } from "./modes.js";
@@ -8,7 +8,12 @@ import { fnv1a, mulberry32 } from "./rng.js";
 export const MAX_HP = 3;
 export const SHOT_COOLDOWN = 4;
 export const MAX_TICKS = 280;
+export const FOG_MAX_TICKS = 90;
 export const BEACON_WIN = 18;
+
+export function tickCap(state) {
+	return state.mode === "fog" ? FOG_MAX_TICKS : MAX_TICKS;
+}
 
 const IDLE_INTENT = {
 	label: "idle",
@@ -69,7 +74,8 @@ function publicTank(t) {
 
 function visibleTo(state, tank, other) {
 	if (state.mode !== "fog") return true;
-	if (state.tick > 0 && state.tick % 12 === 0) return true;
+	if (manhattan(tank, other) <= 2) return true;
+	if (state.tick > 0 && state.tick % 10 === 0) return true;
 	return lineOfSight(state.grid, tank.x, tank.y, other.x, other.y);
 }
 
@@ -113,7 +119,7 @@ export function makeView(state, tankId, rng) {
 export function hitTank(state, victim, ownerId, events, dmg = 1, pierce = false) {
 	if (!victim.alive) return;
 	const armor = victim.kit.armor || 0;
-	const applied = pierce ? dmg : dmg > 1 ? Math.max(1, dmg - armor) : dmg;
+	const applied = pierce || ownerId === "storm" ? dmg : dmg > 1 && armor ? Math.max(1, dmg - armor) : dmg;
 	victim.hp -= applied;
 	const attacker = state.tanks.find((t) => t.id === ownerId);
 	events.push({
@@ -208,7 +214,7 @@ function placeCrates(state, rng, count) {
 }
 
 function applyMode(state, events, worldRng) {
-	if (state.mode === "vice" && state.tick > 0 && state.tick % 36 === 0 && state.stormInset < 4) {
+	if (state.mode === "vice" && state.tick > 0 && state.tick % 24 === 0 && state.stormInset < 4) {
 		state.stormInset += 1;
 		events.push({
 			tick: state.tick,
@@ -297,7 +303,7 @@ function checkEnd(state, events) {
 		});
 		return;
 	}
-	if (living.length === 0 || state.tick >= MAX_TICKS) {
+	if (living.length === 0 || state.tick >= tickCap(state)) {
 		state.phase = "over";
 		const ranked = [...state.tanks].sort(
 			(a, b) => b.score - a.score || b.kills - a.kills || b.hp - a.hp || a.slot - b.slot,
@@ -338,9 +344,10 @@ export function applyActions(state, actions, worldRng = () => 0.5) {
 		tank.intent = action.intent;
 		if (tank.scrambled > 0) tank.scrambled -= 1;
 		let move = action.move;
-		if (tank.kit.moveEvery > 1) {
+		const stride = state.mode === "vice" ? 1 : tank.kit.moveEvery;
+		if (stride > 1) {
 			tank.moveWait += 1;
-			if (tank.moveWait % tank.kit.moveEvery !== 0) move = "stay";
+			if (tank.moveWait % stride !== 0) move = "stay";
 		}
 		tank.lastMove = move;
 		if (action.fire && tank.cooldown === 0) fireKit(state, tank, events, hitTank);
@@ -424,6 +431,7 @@ export function createMatch({ seed = 1, mode, jamTick = 0, map, bots }) {
 		const bot = bots[i];
 		const spawn = spawns[i];
 		const kit = kitFor(bot);
+		if (parsed.id === "vice" && kit.ammo === "arc") kit.hp += 1;
 		tanks.push({
 			id: `t${i}`,
 			slot: i,
@@ -554,8 +562,9 @@ export function stepMatch(match) {
 	return produced;
 }
 
-export function runToEnd(match, maxTicks = MAX_TICKS) {
-	while (match.state.phase === "running" && match.state.tick < maxTicks) {
+export function runToEnd(match, maxTicks) {
+	const cap = maxTicks == null ? tickCap(match.state) : maxTicks;
+	while (match.state.phase === "running" && match.state.tick < cap) {
 		stepMatch(match);
 	}
 	if (match.state.phase === "running") checkEnd(match.state, match.events);

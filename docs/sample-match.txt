@@ -1,8 +1,8 @@
 seed 42
 mode shatter
-ticks 20
-winner MIRA
-eventHash 27e9b34e
+ticks 24
+winner NOX
+eventHash fc006e3a
 
 0	start	Shatter maze · seed 42 · VEX vs MIRA vs ROOK vs NOX
-20	win	MIRA holds the arena
+24	win	NOX holds the arena

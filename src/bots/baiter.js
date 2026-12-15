@@ -13,12 +13,17 @@ export function createBaiter() {
 				const core = { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) };
 				const occupied = new Set();
 				const atCore = me.x === core.x && me.y === core.y;
+				const move = atCore ? "stay" : stepToward(view.grid, me, core, occupied);
 				return {
-					move: atCore ? "stay" : stepToward(view.grid, me, core, occupied),
+					move,
 					fire: true,
 					intent: {
-						label: atCore ? "seed" : "mine path",
-						reason: atCore ? "empty field, plant a mine" : "walk the middle and seed the trail",
+						label: atCore ? "seed" : view.mode === "fog" ? "probe" : "mine path",
+						reason: atCore
+							? "empty field, plant a mine"
+							: view.mode === "fog"
+								? "no contact, ricochet while searching"
+								: "walk the middle and seed the trail",
 						aimId: null,
 						path: [me, core],
 					},

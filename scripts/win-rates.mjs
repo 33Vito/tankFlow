@@ -61,10 +61,24 @@ lines.push(
 lines.push("");
 const shares = names.map((n) => overall[n] / total);
 const maxShare = Math.max(...shares);
+const minShare = Math.min(...shares);
+const fogMean = (table.fog.ticks / RUNS) | 0;
+const fogMax = Math.max(...names.map((n) => table.fog[n] / RUNS));
+const viceMira = table.vice.MIRA / RUNS;
 lines.push(
-	maxShare <= 0.45
-		? `No competitor exceeds 45% overall (top ${(maxShare * 100).toFixed(1)}%).`
-		: `Top share ${(maxShare * 100).toFixed(1)}% — still no shutout, but the field is skewed.`,
+	minShare >= 0.18 && maxShare <= 0.32
+		? `Overall band holds: every kit between 18% and 32% (min ${(minShare * 100).toFixed(1)}%, top ${(maxShare * 100).toFixed(1)}%).`
+		: `Overall band missed: min ${(minShare * 100).toFixed(1)}%, top ${(maxShare * 100).toFixed(1)}% (want 18–32).`,
+);
+lines.push(
+	fogMean >= 35 && fogMean <= 70 && fogMax <= 0.4
+		? `Fog mean ${fogMean} ticks, no fog share above 40%.`
+		: `Fog mean ${fogMean} ticks, fog top ${(fogMax * 100).toFixed(1)}%.`,
+);
+lines.push(
+	viceMira >= 0.15 && viceMira <= 0.35
+		? `Vice MIRA ${(viceMira * 100).toFixed(0)}% is inside 15–35%.`
+		: `Vice MIRA ${(viceMira * 100).toFixed(0)}% is outside 15–35%.`,
 );
 
 const text = `${lines.join("\n")}\n`;

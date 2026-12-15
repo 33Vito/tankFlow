@@ -52,4 +52,4 @@ test("seeded matches produce a winner name", () => {
 	assert.ok(named >= 6, `only ${named} named winners`);
 });
 
-export const GOLDEN = { hash: "27e9b34e", winner: "MIRA", ticks: 20 };
+export const GOLDEN = { hash: "fc006e3a", winner: "NOX", ticks: 24 };

@@ -178,13 +178,13 @@ export function drawArena(canvas, state, ui) {
 		ctx.globalAlpha = 1;
 	}
 
-	if (fx.slow && !reduce) {
-		ctx.fillStyle = "rgba(255, 244, 180, 0.06)";
+	if (fx.slow && !reduce && cell >= 20) {
+		ctx.fillStyle = "rgba(255, 244, 180, 0.05)";
 		ctx.fillRect(ox, oy, cell * cols, cell * rows);
 		ctx.fillStyle = "#ffe08a";
-		ctx.font = `700 ${Math.max(11, cell * 0.28)}px ui-monospace, monospace`;
+		ctx.font = `700 ${Math.max(10, Math.min(14, cell * 0.22))}px ui-monospace, monospace`;
 		ctx.textAlign = "center";
-		ctx.fillText("KILL CAM", ox + (cell * cols) / 2, oy + 16);
+		ctx.fillText("KILL CAM", ox + (cell * cols) / 2, oy + 14);
 	}
 
 	return { cell, ox, oy };
@@ -244,9 +244,9 @@ function drawTank(ctx, tank, ox, oy, cell, selected, now, callId) {
 	ctx.globalAlpha = tank.alive ? 1 : 0.28;
 	ctx.translate(cx, cy);
 
-	if (tank.alive) {
+	if (tank.alive && cell >= 22) {
 		ctx.shadowColor = tank.color;
-		ctx.shadowBlur = selected ? 18 : 10;
+		ctx.shadowBlur = selected ? 12 : 6;
 	}
 	if (selected && tank.alive) {
 		ctx.strokeStyle = tank.color;
@@ -306,14 +306,21 @@ function drawTank(ctx, tank, ox, oy, cell, selected, now, callId) {
 	ctx.restore();
 
 	ctx.save();
-	ctx.font = `700 ${Math.max(9, Math.floor(cell * 0.2))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+	const namePx = Math.max(10, Math.min(14, Math.floor(cell * 0.28)));
+	ctx.font = `700 ${namePx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
 	ctx.textAlign = "center";
+	ctx.lineWidth = 3;
+	ctx.strokeStyle = "rgba(5,6,11,0.85)";
+	ctx.strokeText(tank.name, cx, cy - r - 6);
 	ctx.fillStyle = tank.alive ? "#f4f7fb" : "#6a7684";
-	ctx.fillText(tank.name, cx, cy - r - 8);
-	if (tank.alive && tank.intent && tank.intent.label) {
-		ctx.font = `${Math.max(8, Math.floor(cell * 0.16))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+	ctx.fillText(tank.name, cx, cy - r - 6);
+	const showIntent = tank.alive && tank.intent && tank.intent.label && (selected || cell >= 26);
+	if (showIntent) {
+		const label = tank.scrambled > 0 ? "JAMMED" : tank.intent.label;
+		ctx.font = `${Math.max(9, Math.min(12, Math.floor(cell * 0.2)))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+		ctx.strokeText(label, cx, cy + r + 16);
 		ctx.fillStyle = tank.scrambled > 0 ? "#d24bff" : tank.color;
-		ctx.fillText(tank.scrambled > 0 ? "JAMMED" : tank.intent.label, cx, cy + r + 18);
+		ctx.fillText(label, cx, cy + r + 16);
 	}
 	ctx.restore();
 	void now;

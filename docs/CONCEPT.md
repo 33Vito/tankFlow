@@ -27,7 +27,7 @@ Bots do not secretly share a 3-hp slug. `src/sim/kits.js` is the table. The engi
 | Name | Strategy | Hull | Ammo | What you should notice |
 | --- | --- | --- | --- | --- |
 | VEX | Greedy hunter | Small, fast, 3 hp | Scattergun (3-cell spread) | Closes Manhattan distance and dumps pellets on a lane. |
-| MIRA | Cartographer | Heavy, stride 2, 4 hp, armor 1 | Mortar arc (2-tick delay, fires from the nest) | Paths to a nest, hangs shells over walls. |
+| MIRA | Cartographer | Heavy, stride 2, 4 hp (5 in the vice), armor 1 | Mortar arc (2-tick delay, 2 dmg) | Paths to a nest, hangs shells over walls, strides in the storm. |
 | ROOK | Trap kite | Mid hull, 4 hp | Ricochet while moving, mine on stay | Plants a dare, banks shots off steel. |
 | NOX | One-tick lookahead | Slim, 3 hp | Laser + EMP scramble | Scores legal moves, then cuts a beam that whites out an overlay. |
 | YOU | Human stick | Mid hull, 4 hp | Homing seeker | On-screen N/W/E/S/Fire. Seeker turns toward the nearest body. |
@@ -90,4 +90,6 @@ Open `/?seed=42&mode=shatter&call=t1`. Swap `mode` among `shatter`, `vice`, `bea
 
 ## Proof of balance
 
-`scripts/win-rates.mjs` runs a seeded batch across all four modes. The decision to ship a kit change is: no name above about 45% overall, and every name wins at least once. The table in `docs/win-rates.md` is the receipt, not a vibe. Shatter is even. Fog still favors MIRA's hull. The vice favors the two fast kits.
+`scripts/win-rates.mjs` runs a seeded batch across all four modes. The ship gate is: every kit between 18% and 32% overall, fog mean ticks about 50, no fog share above 40%, and MIRA at 15–35% in the vice. The table in `docs/win-rates.md` is the receipt.
+
+Fog used to time out because MIRA sat when she could not see anyone, then won on leftover HP. She now walks a last-seen point, footsteps reveal tanks within two cells, and fog matches cap at 90 ticks. The vice used to delete the heavy hull: stride-2 plus a shotgun in the open. In the vice MIRA strides every tick, fires on the move, and deploys with one extra hit point. Scatter is two pellets with a short fuse so the open yard is not a VEX farm.
