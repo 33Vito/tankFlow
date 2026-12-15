@@ -1,0 +1,10 @@
+{
+	"name": "tankflow",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "python3 -m http.server 4173",
+		"test": "node --test tests/*.test.js",
+		"match": "node scripts/run-match.mjs"
+	}
+}

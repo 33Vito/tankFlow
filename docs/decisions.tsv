@@ -1,0 +1,10 @@
+ts	phase	decision	why	evidence	result
+2026-12-15T08:00:03Z	frame	counted empty repo plus README-only main	needed a real base before a long greenfield run	git log 84ba041, GitHub default_branch=main	predicate written, main exists so a PR is possible
+2026-12-15T08:00:03Z	frame	set done predicate: CONCEPT.md, static Glass Command UI, pluggable BotView interface, seeded headless hash match, browser screenshots	falsifiable gates before any product code	docs/CONCEPT.md pending	open
+2026-12-15T08:00:03Z	design	skipped a 3-implementation arena and sketched two engine shapes instead	the product concept is the one-way door, not three full games. Laziness: a second arena on a settled shape is extra	architect sketch in CONCEPT.md	open
+2026-12-15T08:00:03Z	design	picked Glass Command over a browser bot-lab and over character-drama tanks	the viral clip is a black box. Visible algorithms teach, benchmark, and share without API keys	docs/CONCEPT.md	open
+2026-12-15T08:05:42Z	harness	headless seed 42 twice, same eventHash 20ff69f8, ROOK wins at tick 31	prove the sim is deterministic on the real runner	npm test, docs/sample-match.txt	tests green
+2026-12-15T08:05:42Z	product	threw out the seed-42 timeout stalemate and made late-game bots close	a 420-tick draw is not watchable	docs/sample-match.txt now 31 ticks, sole-survivor test	tests green
+2026-12-15T08:05:42Z	ui	stopped rebuilding roster cards every frame	puppeteer click failed with Node is detached, so card clicks were racing the rAF loop	src/ui/app.js renderRoster	browser click selected ROOK
+2026-12-15T08:05:42Z	verify	Chrome 1280 and 390x844 against localhost:4173 seed 42	prove-it-works on the real page, not a compile	/opt/cursor/artifacts/glass_command_decisions_visible.png, proof_iphone.png, /tmp/tf-verify/report.json	VERIFIED pause, step 8 to 10, intents, stacked phone layout, 44px buttons
+2026-12-15T08:05:42Z	blast	safety fact is same seed plus loadout equals same fingerprint, no runtime network	greenfield static site, grep found no fetch	tests/determinism.test.js, grep fetch	proven by run

@@ -1,0 +1,43 @@
+seed 42
+ticks 31
+winner ROOK
+fingerprint 31;over;t2;t0:7,3,W,0,0,0|t1:11,3,N,0,0,0|t2:10,1,E,1,1,1|t3:11,1,W,0,0,2;
+eventHash 20ff69f8
+tanks
+  VEX bot=hunter hp=0 kills=0 alive=false @7,3
+  MIRA bot=cartographer hp=0 kills=0 alive=false @11,3
+  ROOK bot=baiter hp=1 kills=1 alive=true @10,1
+  NOX bot=oracle hp=0 kills=2 alive=false @11,1
+events
+     0 start  seed 42 · VEX vs MIRA vs ROOK vs NOX
+     3 shot   MIRA fired W
+     5 shot   VEX fired E
+     5 shot   ROOK fired W
+     5 shot   NOX fired N
+     7 hit    ROOK hit VEX (2 hp)
+     8 intent VEX: on ROOK. clear lane, 2 cells, take the shot
+     8 intent MIRA: path to nest. walking 10 cells to a covered lane
+     8 shot   MIRA fired W
+     9 hit    VEX hit ROOK (2 hp)
+    10 shot   VEX fired E
+    10 shot   ROOK fired W
+    11 shot   NOX fired E
+    11 hit    ROOK hit VEX (1 hp)
+    13 shot   MIRA fired N
+    14 hit    NOX hit VEX (0 hp)
+    14 kill   VEX is down
+    17 hit    NOX hit MIRA (2 hp)
+    18 shot   MIRA fired W
+    18 hit    MIRA hit NOX (2 hp)
+    19 shot   ROOK fired S
+    20 hit    ROOK hit MIRA (1 hp)
+    22 hit    NOX hit MIRA (0 hp)
+    22 kill   MIRA is down
+    24 shot   ROOK fired S
+    25 hit    ROOK hit NOX (1 hp)
+    27 shot   NOX fired N
+    28 hit    NOX hit ROOK (1 hp)
+    30 shot   ROOK fired E
+    31 hit    ROOK hit NOX (0 hp)
+    31 kill   NOX is down
+    31 win    ROOK holds the arena
