@@ -1,34 +1,61 @@
-# tankFlow: Mindfield
+# tankFlow: Mindfield — **OVERDRIVE**
 
-**Glass-Box Algorithmic Tank Combat** — a zero-dependency, deterministic browser spectator arena and Node.js benchmark where six distinct computer science paradigms fight on identical tank hardware while projecting their live internal reasoning directly onto the battlefield as **Mind-Ray** overlays.
+**Glass-Box Algorithmic Tank Warfare** — a zero-dependency, deterministic browser spectator arena and Node.js benchmark where six distinct computer science paradigms pilot hyper-asymmetric neon hulls, fire physics-bending signature weapons tied to their math, trigger cooldown special abilities, and battle across **5 game modes**, **interactive arena hazards**, and **seeded chaos mutators** — while projecting their live internal reasoning directly onto the battlefield as **Mind-Ray** overlays.
 
-> Full design thesis, landscape analysis, and multi-phase roadmap: **[docs/CONCEPT.md](docs/CONCEPT.md)**
+> Design docs: **[docs/CONCEPT.md](docs/CONCEPT.md)** (Round 1 Thesis) · **[docs/ROUND2-BOLD.md](docs/ROUND2-BOLD.md)** (Round 2 OVERDRIVE Plan)
 
 ---
 
 ## What Is `tankFlow: Mindfield`?
 
-Most bot-battle games are **opaque** (you see moving sprites, never *why* a bot turned or blundered), while algorithm visualizers are **solo and bloodless**. `tankFlow: Mindfield` fuses the two:
+Most bot-battle games are **opaque** (you see moving sprites, never *why* a bot turned or blundered), while algorithm visualizers are **solo and bloodless**. `tankFlow: Mindfield` fuses both into an explosive OLED cyber-void spectator broadcast:
 
-- **Strict Hardware Parity:** Every tank shares identical stats (`100 HP`, `145 px/s` speed, `420 px/s` shells, `5` ammo, identical turn/turret/reload rates). When a brain wins, the math won.
-- **Six Iconic Algorithmic Fighters:**
-  - **`A-Star`** *(Heuristic Search)* — weighted A\* grid pathfinder that calculates when breaching a destructible brick wall beats detouring. Renders cyan planned paths + explored/frontier tiles.
-  - **`FlowField`** *(Potential Fields)* — zero-search continuous force-field controller surfing repulsive shell vectors and orbiting targets. Renders attract/repel/net force arrows + slipstream arcs.
-  - **`MonteCarlo`** *(Stochastic Rollout)* — samples 14 seeded kinematic futures `0.9s` ahead using its isolated PRNG stream and picks the highest expected-value branch. Renders fanning red-to-green ghost trajectories.
-  - **`BayesHunter`** *(Bayesian Inference)* — maintains a recursive occupancy belief grid updated via motion diffusion, 16-ray negative LOS sweeps, and gunshot/wall-break pings, firing blind snipes at posterior peaks. Renders magenta probability heatmaps + intercept reticles.
-  - **`GreedyBlitz`** *(Greedy Reflex)* — zero lookahead; locks onto the highest immediate single-tick payoff and charges full throttle, blasting bricks in its path. Renders amber target-lock lasers.
-  - **`ThreatMinimax`** *(Adversarial Minimax)* — maps enemy turret cones, bullet corridors, and cover shadows onto a local tactical grid for worst-case-safe peek-and-shoot duels. Renders crimson danger corridors + emerald safe pockets.
-- **Spectator-First Broadcast Features:** 30 Hz live matches with play/pause, `0.5x–8x` speed, tick stepping, interactive **timeline scrubber** with highlight pins, per-brain **Mind-Ray X-Ray toggles**, live **auto-commentary ticker** (First Blood, Upsets, Wall Breaches, Storm KOs), **Brain Lab** educational explainers, bit-identical **URL-hash replay links**, and a chunked **Headless Tournament** tab with zero-sum Elo leaderboards and one-click match replay.
+- **Hyper-Asymmetric Overdrive Archetypes (Default) + 1-Click Classic Parity:** Every CS paradigm commands a unique hull spanning a **1.8× hitbox range** (`r=10.5px` hover-dart → `r=19px` siege fortress; `r=28px` Boss Dreadnought) with bespoke weapons and specials — or flip on **`Classic Parity`** anytime for strict equal-hardware CS classroom benchmarks (`r=14, 100 HP, 145 px/s`).
+- **Weaponized Mind-Ray X-Ray Overlays:** Live Canvas 2D thought layers visualize both the algorithm's math (A\* open/closed frontiers, potential-field force arrows, Monte Carlo EV rollouts, Bayesian posterior heatmaps, Minimax danger/safe grids) and its weapon telemetry (multi-bounce ricochet bank rays, curved homing splines, flak `E[DMG]` scatter cones, wall-piercing rail sightlines, nitro ram corridors, parabolic mortar arcs, and mine trigger rings).
+- **Zero-Lag Spectacle & Strict Determinism:** Pre-baked additive glow sprites (zero per-frame `shadowBlur`), offscreen dirty-patched arena caching, ring-buffered particles & debris, spring-pop damage callouts, Hype Broadcast Announcer banners, and **render-only Kill-Cam slow-mo + zoom** that paces wall-clock frames without ever touching `sim.step()`.
+- **Full Broadcast Suite:** Play/pause, `0.5x–8x` speed, tick stepping, scrubbable timeline with highlight pins, play-by-play auto-commentary, Archetype Tactical Scoreboard cards, **Brain Lab**, bit-identical **URL-hash replay links** (encoding mode, mutators, boss, seed, map & roster), and a chunked **Headless Tournament** Elo tab.
 
 ---
 
-## Wider-Audience Uses
+## Round 2: **OVERDRIVE** — Archetypes, Weapons, Modes & Mutators
 
-1. **CS Education & Live Classrooms:** Project a deterministic seed to show *why* greedy hill-climbing gets trapped in concave obstacles, how A\* narrows explored frontiers, how Artificial Potential Fields hit local saddle points, and how Bayesian belief filters track hidden targets in fog-of-war. Students can write compact ES-module strategies and run zero-backend class tournaments.
-2. **Reproducible Agent & Code-Generation Benchmarking:** Compare classical planners or LLM-authored deterministic `Strategy` modules under identical API and compute rules across standardized maps (`Open Yard`, `Destructible Maze`, `Crossfire Pillars`, `Fog Labyrinth`), running multi-seed Elo suites in Node in seconds and opening any failure seed in the browser for visual post-mortems.
-3. **Spectator Streaming & Short-Form Clips:** 30–60 second matches forced to decisive climaxes by a shrinking Neon Storm, paired with play-by-play commentary, kill streaks, and upset replays.
-4. **Interactive Essays & Research Sandboxing:** Prototype bounded rationality, non-transitive rock-paper-scissors matchups, and glass-box interpretability using a standardized visual-thought overlay schema.
-5. **Hackathons & Engineering Challenges:** Drop single-file JS strategies into a static repo and watch live Elo brackets without servers, API keys, or build steps.
+### Six Overdrive Archetypes + Apex Boss
+
+| Archetype (`strategyId`) | Silhouette & Size `r` | HP | Speed | Signature Weapon | Special Ability (CD) | Natural Counterplay |
+| :--- | :---: | :---: | :---: | :--- | :--- | :--- |
+| **Pathbreaker** (`a-star`) | Diamond-Wedge (`13.5`) | `105` | `152` | **Prism Ricochet**: `20` dmg (`+6`/steel bounce, max 3 bounces = `38`), `1.5×` brick breach | **Waypoint Blink** (`8s`): teleports up to `105px` along A\* path | Crushes pillar campers & Minimax cover; pressured by FlowField in open fields |
+| **Slipstream** (`flow-field`) | Tri-Wing Delta Dart (`10.5`) | `78` | `198` | **Vector Seekers**: twin `±18°` homing micro-missiles (`2×13` dmg) curving around walls | **Repulsor Pulse** (`7s`): `115px` shockwave reverses & hijacks enemy shots + knockback | Dodges mortars & rail-beams, hijacks Vulcan; fragile to Flak & bank shots |
+| **Gambit** (`monte-carlo`) | Hex Cruiser (`15.0`) | `112` | `142` | **Stochastic Flak**: 5-pellet `±19°` shotgun (`45` max; 15% **Gold Jackpot** 7-pellet `63` dmg + shrapnel) | **Quantum Decoys** (`8s`): spawns 2 holographic EV-branch ghosts that bait enemy aim & seekers | Shreds FlowField & Greedy up close, baits Bayes; out-ranged by Mortar & Rail |
+| **Phantom Oracle** (`bayes-hunter`) | Recon Strider (`12.0`) | `88` | `158` | **Phase Rail-Beam**: `10t` telegraph lock → instant `560px` hitscan (`36` dmg; pierces 1 brick at `27` dmg!) | **Sonar EMP Ping** (`9s`): `420px` fog-piercing reveal + `180px` EMP slow & charge interrupt | Punishes slow Minimax behind bricks & owns Blackout; vulnerable to rushes & jukes |
+| **Overclock** (`greedy-blitz`) | Tusked Brawler (`16.0`) | `125` | `170` | **Twin Plasma Vulcan**: full-auto `6 shots/s` alternating bolts (`11` dmg, 10-round clip, thermal brick splash) | **Nitro Siege-Ram** (`7s`): `1.0s` `1.75×` plasma plow pulverizes bricks & slams hulls (`28` dmg + knockback) | Deletes snipers & shreds Boss HP; walks into Minimax mines & steel bonk stuns |
+| **Aegis Bastion** (`threat-minimax`) | Octagon Fortress (`19.0`) | `160` | `112` | **Siege Mortar Arc**: lobs ballistic shells **over steel & brick walls** (`34` bullseye / `18` outer AoE) | **Proximity Mine** (`8s`): drops armed area-denial mines (`32` AoE dmg, max 3 active) | Dominates KOTH hills, CTF bases & storm endgames; big target for Rail & bank shots |
+| **Apex Boss** (`boss-raid` modifier) | Dreadnought (`28.0`) | `120×N` | `108` | Supercharged host weapon (`1.3×` scale, `2×` ammo, `15%` armor) | **Phase 2 Enrage (`<50% HP`)**: 12-bolt Radial Bullet-Hell Nova every `6s` | Requires coordinated 5-raider flanking; deletes clustered raiders |
+
+### Five Game Modes (`src/core/modes.js`)
+
+1. **`ffa` — Overdrive FFA:** 2–6 asymmetric brains fight for survival; tiebreaker storm activates at `T=1140` (`38s`).
+2. **`koth` — King of the Hill:** Control the glowing `88px` Hill zone (`+1 pt/tick` uncontested, halts when contested) as it shifts every `15s` across 3 anchors (`90t` respawns). First to **`600 pts`** wins!
+3. **`ctf` — Capture the Core:** Deterministic 2-team split (`Cyan` vs `Crimson`, friendly fire OFF). Steal the enemy Energy Core (`-15%` carrier speed) and return it while your core is home. First to **`3 Captures`** wins!
+4. **`battle-royale` — Battle Royale:** 1 life, 2 starting ammo, **3-phase off-center drifting storm** collapsing to `0px`, periodic **Supply Drop Crates** (`shield` + `mega-ammo`), and **`+25 HP` + full ammo Kill Siphon** on every KO!
+5. **`boss-raid` — Boss Raid (1v5):** One chosen or seeded entrant pilots the colossal `r=28` **Apex Overlord Boss** against 5 allied Raiders (2 lives each, friendly fire OFF). Below 50% HP, the Boss triggers **Phase 2 Enrage** and fires radial bullet-hell novas!
+
+### Eight Deterministic Mutators + Chaos Roll (`src/core/mutators.js`)
+
+Stack any combination or press **`🎲 Chaos Roll`** (deterministically picks 2 chaos mutators + `World Surges` from the match seed):
+
+- **`low-gravity-shells` (`LOW-G`):** `0.72×` projectile speed, `+2` extra steel wall bounces, sinusoidal lateral wave drift, `1.5×` TTL.
+- **`hyper-turbo` (`TURBO`):** `1.5×` tank speed, `1.4×` turn/turret slew, `1.35×` projectile speed, `0.75×` cooldowns.
+- **`dense-fog` (`BLACKOUT`):** Forces tight `210px` radar radius on any map.
+- **`meteor-shower` (`METEORS`):** Every `5s`, 2–4 telegraphed orbital meteors slam down (`40` AoE dmg, shatters bricks, leaves temporary magma scorch).
+- **`ammo-frenzy` (`FRENZY`):** `3×` ammo regen, `0.5×` fire cooldowns, `0.6×` special cooldowns.
+- **`glass-cannon` (`GLASS`):** `50%` starting HP, `1.5×` all weapon damage.
+- **`world-surges` (`SURGES`):** At `15s`, `30s`, and `45s`, triggers deterministic arena-wide twists (*Supply Rain*, *Conveyor Reversal*, *Global EMP Flash*, or *Meteor Salvo*).
+- **`parity-classic` (`CLASSIC`):** Restores exact Round 1 equal-hardware stats (`r=14, 100 HP, 145 px/s`, standard cannon, no specials).
+
+### Animated Arena Hazards & Five Power-Ups
+
+- **6 Symmetrical Seeded Arenas:** `Open Yard`, `Destructible Maze`, `Crossfire Pillars`, `Fog Labyrinth`, plus two Round 2 Hazard Arenas: **`Reactor Foundry`** (central molten magma moat + perimeter neon turbo conveyor speedway) and **`Warp Nexus`** (2 paired cyan/magenta Warp Portals that teleport BOTH tanks and projectiles + central Voltaic EMP pulse floor).
+- **5 Power-Ups (`src/core/powerups.js`):** **Nano-Repair** (`+35 HP`), **Overdrive** (`6s` `+35%` dmg & `1.6×` ammo regen), **Aegis Dome** (`+40` overshield HP), **Turbo Core** (`5s` `+35%` speed & halves special CD), and **Apex Star** (full ammo, resets special CD, empowers next shot with `+50%` dmg + shockwave).
 
 ---
 
@@ -42,13 +69,13 @@ Requires **Node.js `>= 20`** and any modern browser. **Zero npm dependencies, ze
 npm run serve
 ```
 
-Then open **http://127.0.0.1:8080** (override port with `PORT=3000 npm run serve`). A 6-brain match auto-starts immediately with live Mind-Ray overlays.
+Open **http://127.0.0.1:8080** (override port with `PORT=3000 npm run serve`). A dramatic **Battle Royale + Orbital Meteors** match on **Reactor Foundry** auto-starts immediately with live Mind-Ray overlays.
 
 **Browser Shortcuts:**
 - `Space` — Play / Pause
 - `,` / `←` and `.` / `→` — Step backward / forward 1 tick
 - `R` — Restart match
-- `1`–`6` — Toggle brain Mind-Ray (`Shift + 1..6` or click a tank on canvas to Spotlight)
+- `1`–`6` — Toggle brain Mind-Ray (`Shift + 1..6` or click/tap a tank on canvas to Spotlight)
 - `0` — Enable all Mind-Ray overlays
 
 ### 2. Run the Native Test Suite (`node:test`)
@@ -57,22 +84,20 @@ Then open **http://127.0.0.1:8080** (override port with `PORT=3000 npm run serve
 npm test
 ```
 
-Verifies PRNG determinism and per-tank stream isolation, swept physics and brick/storm mechanics, overlay on/off state-hash parity, pure-core DOM/RNG isolation, action clamping and fault isolation, URL hash replay round-trips, strategy contracts, and zero-sum tournament Elo conservation.
+Runs all 11 deterministic suites covering archetypes/weapons/specials, hazards & power-ups, all 5 game modes, mutators & replay URL round-trips, PRNG stream isolation, overlay on/off hash parity, pure-core DOM/RNG isolation, fault isolation, strategy performance, and zero-sum Elo tournaments.
 
 ### 3. Run Headless CLI Simulations & Benchmarks
 
 ```bash
-# Single deterministic match (prints placement table, state hash & replay query)
-npm run sim
-npm run sim -- --mode match --seed mindfield-42 --map crossfire-pillars
+# Single deterministic match in any mode
+npm run sim -- --mode battle-royale --map reactor-foundry --mutators meteor-shower --seed overdrive-42
+npm run sim -- --mode boss-raid --map warp-nexus --boss threat-minimax --seed boss-42
+npm run sim -- --mode koth --map warp-nexus --seed neon-7
+npm run sim -- --mode ctf --mutators hyper-turbo,ammo-frenzy
+npm run sim -- --mode ffa --parity --seed classic-1
 
-# Custom roster and fog-of-war override
-npm run sim -- --mode match --seed fog-test-9 --map fog-labyrinth --bots bayes-hunter,a-star,flow-field --fog 260
-
-# Multi-seed Free-For-All (FFA) Elo circuit with spawn rotation
+# Multi-seed Elo circuit or 1v1 Round-Robin matrix
 npm run sim -- --mode ffa --seeds 16 --seed season-1
-
-# 1v1 Round-Robin tournament with mirrored spawn corners and pairwise W-L matrix
 npm run sim -- --mode duel --seeds 2 --map destructible-maze
 
 # Show all CLI flags
@@ -83,262 +108,94 @@ npm run sim -- --help
 
 ## Architecture
 
-`tankFlow: Mindfield` enforces a strict boundary between the **pure deterministic simulation** (`core/`, `strategies/`, `tournament/` — zero DOM, zero `window`, zero `Date.now()`, zero `Math.random()`) and the **browser presentation layer** (`index.html` + `src/ui/`), which only reads immutable tick snapshots, Mind-Ray overlays, and event logs.
+`tankFlow: Mindfield` enforces a strict one-way boundary between the **pure deterministic simulation** (`src/core/`, `src/strategies/`, `src/tournament/` — zero DOM, zero `window`, zero `Date.now()`, zero `Math.random()`) and the **browser presentation layer** (`index.html` + `src/ui/`), which only consumes immutable tick snapshots, Mind-Ray overlays, and event logs.
 
 ```text
 tankFlow/
 ├── index.html                    # Zero-build static entry point (<script type="module">)
 ├── scripts/
 │   ├── serve.js                  # Zero-dep static HTTP file server (npm run serve)
-│   └── sim.js                    # Headless CLI runner for matches & tournaments (npm run sim)
+│   └── sim.js                    # Headless CLI runner for all 5 modes & tournaments
 ├── src/
 │   ├── core/                     # Pure deterministic 30 Hz engine (Browser + Node)
-│   │   ├── constants.js          # Arena/chassis stats & JSDoc contract typedefs
-│   │   ├── prng.js               # xoshiro128** seeded PRNG + isolated per-tank streams
-│   │   ├── maps.js               # 4 symmetrical seeded map presets + DDA raycast / LOS
-│   │   ├── action.js             # Action clamping, angle helpers & try/catch fault isolation
-│   │   ├── physics.js            # Wall-sliding kinematics, swept shells, bricks, pickups, storm
-│   │   ├── hash.js               # Rolling 64-bit state hash (excludes Mind-Ray debug data)
-│   │   ├── engine.js             # Fixed-tick simulation loop, snapshots & event log
-│   │   └── replay.js             # MatchConfig <-> URL hash / query replay codec
-│   ├── strategies/               # Pluggable brains (all share identical chassis stats)
-│   │   ├── index.js              # StrategyRegistry + built-in registration
-│   │   ├── common.js             # Pure math helpers (lead aim, bullet CPA, wall whiskers)
-│   │   ├── aStar.js              # Heuristic graph search + brick-breach planner
-│   │   ├── flowField.js          # Artificial potential fields + bullet surfer
-│   │   ├── monteCarlo.js         # Seeded stochastic kinematic rollouts
-│   │   ├── bayesHunter.js        # Recursive Bayesian occupancy belief grid
-│   │   ├── greedyBlitz.js        # Myopic single-tick hill-climber
-│   │   └── threatMinimax.js      # Adversarial firing-corridor & safe-pocket minimaxer
-│   ├── tournament/               # Headless competitive evaluation
-│   │   ├── elo.js                # Exact zero-sum 1v1 and pairwise FFA Elo updates
-│   │   ├── runner.js             # Multi-seed FFA circuit & 1v1 round-robin matrix runner
-│   │   └── index.js              # Barrel exports
-│   └── ui/                       # Browser presentation layer (Canvas 2D + HUD)
-│       ├── styles.css            # Dark neon tactical broadcast stylesheet (responsive)
-│       ├── renderer.js           # Decoupled Canvas 2D arena, entities & visual FX renderer
-│       ├── mindRayRenderer.js    # Declarative renderer for paths, tiles, vectors & markers
-│       ├── timeline.js           # Frame-cached playback session & instant timeline scrubber
-│       ├── commentary.js         # Pure event-log -> play-by-play narrator & highlight pins
-│       ├── explainers.js         # Educational "How This Brain Thinks" profiles
+│   │   ├── constants.js          # Arena/tile/hazard enums & JSDoc contract typedefs
+│   │   ├── prng.js               # xoshiro128** seeded PRNG + isolated sub-streams
+│   │   ├── archetypes.js         # 6 Overdrive chassis specs + Apex Boss modifier
+│   │   ├── weapons.js            # 7 signature weapons & 6 special ability resolvers
+│   │   ├── powerups.js           # 5 weighted power-ups & effect applicators
+│   │   ├── hazards.js            # Lava, Conveyors, Voltaic EMP cycle & Warp Portals
+│   │   ├── mutators.js           # 8 stackable mutators, Chaos Roll & World Surges
+│   │   ├── modes.js              # 5 Game Mode handlers (FFA, KOTH, CTF, BR, Boss Raid)
+│   │   ├── maps.js               # 6 symmetrical seeded arenas + DDA raycast with normals
+│   │   ├── action.js             # Action clamping, angle helpers & fault isolation
+│   │   ├── physics.js            # Variable-radius collisions, swept projectiles & storm
+│   │   ├── hash.js               # Rolling 64-bit state hash (excludes debug overlays)
+│   │   ├── engine.js             # 11-phase fixed-tick loop, snapshots & event log
+│   │   └── replay.js             # MatchConfig <-> URL hash codec (mode/mut/boss/parity)
+│   ├── strategies/               # 6 mode- & weapon-aware Mind-Ray brains + Registry
+│   ├── tournament/               # Zero-sum Elo, multi-seed circuits & 1v1 matrix
+│   └── ui/                       # Presentation-only Canvas 2D & HUD layer
+│       ├── styles.css            # OLED Cyber-Void hyper-neon CSS (344px–1440px)
+│       ├── glowAtlas.js          # Pre-baked 64x64 additive glow sprites (zero shadowBlur)
+│       ├── silhouettes.js        # Proportional SVG archetype hull icon generator
+│       ├── renderer.js           # Dirty-cached floor, silhouettes, FX pool, Kill-Cam, Banners
+│       ├── mindRayRenderer.js    # Declarative paths/tiles/cones/rings/vectors/markers
+│       ├── timeline.js           # Frame-cached scrubbable match session
+│       ├── commentary.js         # Pure event-log -> play-by-play & highlight pins
+│       ├── explainers.js         # Overdrive Archetype, Weapon & CS Lab profiles
 │       ├── tournamentRunner.js   # Chunked non-blocking browser tournament runner
-│       └── app.js                # UI bootstrap, 30 Hz loop, URL hash sync & shortcuts
-└── test/                         # Native node:test verification suite
-    ├── prng.test.js
-    ├── physics.test.js
-    ├── determinism.test.js
-    ├── fault-isolation.test.js
-    ├── replay.test.js
-    ├── strategies.test.js
-    └── tournament.test.js
-```
-
-```mermaid
-flowchart LR
-    subgraph PURE["Pure Deterministic Core (Zero DOM / Zero Math.random)"]
-        CORE["src/core/ (30 Hz Engine, Physics, PRNG, Maps, Replay)"]
-        STRAT["src/strategies/ (6 Mind-Ray Brains + Registry)"]
-        TOURN["src/tournament/ (Zero-Sum Elo, FFA & 1v1 Runner)"]
-        STRAT <-->|"TankObservation / TankAction + MindRayOverlay"| CORE
-        TOURN --> CORE
-    end
-
-    subgraph UI["Browser Spectator Layer (index.html + src/ui/)"]
-        APP["app.js + timeline.js + tournamentRunner.js"]
-        REND["renderer.js + mindRayRenderer.js (Canvas 2D)"]
-        HUD["Scoreboard, Commentary, Scrubber, Brain Lab"]
-        APP -->|"Read-only Snapshot + Overlays"| REND
-        APP --> HUD
-    end
-
-    CORE --> APP
-    TOURN --> APP
+│       └── app.js                # UI controller, Kill-Cam pacing, Mode/Mutator pickers
+└── test/                         # 11 native node:test verification suites
 ```
 
 ---
 
-## The `Strategy` Interface
+## How to Extend `tankFlow: OVERDRIVE`
 
-Every strategy is a plain ES module returning an object matching `TankStrategy` (see full JSDoc types in [`src/core/constants.js`](src/core/constants.js)):
+### 1. Add a New Strategy & Archetype
 
-```ts
-export interface StrategyManifest {
-  id: string;        // Unique kebab-case ID, e.g. 'wall-hugger'
-  name: string;      // Display name on scoreboard & canvas
-  paradigm: string;  // Short CS paradigm label, e.g. 'Finite State Machine'
-  tagline: string;   // One-line description
-  color: string;     // Primary hex color for tank & Mind-Ray overlay
-  version: string;
-}
+1. **Create your strategy module** in `src/strategies/myBot.js` exporting `MANIFEST` and a factory returning `{ manifest, init(cfg), decide(obs, rng) }`, and register it via `registerStrategy(...)` in [`src/strategies/index.js`](src/strategies/index.js).
+   - Never call `Math.random()` or `Date.now()` — always use the isolated `rng` passed to `decide(obs, rng)`.
+   - Only emit `action.debug` (`MindRayOverlay`) when `obs.collectDebug === true`, without changing control outputs or RNG calls.
+2. **Register an Overdrive Archetype** in [`src/core/archetypes.js`](src/core/archetypes.js) inside `ARCHETYPE_REGISTRY[strategyId]`:
+   ```js
+   'my-bot': Object.freeze({
+     id: 'vanguard',
+     strategyId: 'my-bot',
+     codename: 'Vanguard',
+     hullShape: 'diamond-wedge', // or add a new silhouette in renderer.js + silhouettes.js
+     radius: 14.5,
+     maxHp: 115,
+     maxSpeed: 156,
+     reverseFactor: 0.65,
+     turnRate: 3.8,
+     turretRate: 5.4,
+     maxAmmo: 5,
+     fireCooldown: 14,
+     ammoRegenTicks: 22,
+     weaponId: 'ricochet',       // any ID in WEAPON_REGISTRY
+     specialId: 'blink',         // any ID in SPECIAL_REGISTRY (or null)
+     specialCooldown: 240,
+     armorReduction: 0,
+     weaponDamageScale: 1,
+     isBoss: false,
+     palette: Object.freeze({ primary: '#00FFB3', core: '#E0FFF4', halo: '#008866', accent: '#66FFD6' }),
+   }),
+   ```
+3. **(Optional) Add custom silhouette & Brain Lab card:** Add a branch for your `hullShape` in [`src/ui/renderer.js`](src/ui/renderer.js) (`drawArchetypeChassisAndTurret`) and [`src/ui/silhouettes.js`](src/ui/silhouettes.js), and add a profile to `BRAIN_EXPLAINERS` in [`src/ui/explainers.js`](src/ui/explainers.js).
 
-export interface TankAction {
-  throttle: number;         // Clamped to [-1, 1] (negative = reverse at 65% speed)
-  turn: number;             // Chassis turn rate [-1, 1]
-  turretTurn?: number;      // Relative turret turn [-1, 1] (used if aimAngle is omitted)
-  aimAngle?: number | null; // Desired world angle in radians (engine enforces slew rate)
-  fire: boolean;            // Fire cannon if cooldown === 0 and ammo >= 1
-  debug?: MindRayOverlay;   // Pure spectator visuals; ignored by physics & state hash
-}
+### 2. Add a New Signature Weapon
 
-export interface MindRayOverlay {
-  intentLabel?: string;
-  paths?: { points: { x: number; y: number }[]; style: 'planned' | 'ghost' | 'orbit'; score?: number }[];
-  tiles?: { col: number; row: number; weight: number; kind: 'explored' | 'frontier' | 'belief' | 'danger' | 'safe' }[];
-  vectors?: { x: number; y: number; dx: number; dy: number; kind: 'attract' | 'repel' | 'net' | 'aim' }[];
-  markers?: { x: number; y: number; radius?: number; label?: string; kind: 'target' | 'intercept' | 'trap' }[];
-}
+1. **Define weapon parameters** in `WEAPON_REGISTRY` inside [`src/core/weapons.js`](src/core/weapons.js) (`id`, `name`, `badge`, `type`, `speed`, `damage`, `ttl`, `range`, and any custom parameters).
+2. **Implement deterministic firing & stepping** in [`src/core/physics.js`](src/core/physics.js) (`tryFireTankWeapon` & `stepProjectiles`) and/or [`src/core/weapons.js`](src/core/weapons.js). If your weapon uses randomness (like Stochastic Flak), derive strictly from `streamDeriver.derive('weapon:' + tank.id, tick)` so opponent RNG streams stay 100% isolated!
+3. **Add visual rendering** in [`src/ui/renderer.js`](src/ui/renderer.js) (`drawProjectilesBeamsAndMortars` and turret barrel geometry in `drawArchetypeChassisAndTurret`).
 
-export interface TankStrategy {
-  readonly manifest: StrategyManifest;
-  init?(config: { tankId: string; arenaCols: number; arenaRows: number; tileSize: number }): void;
-  decide(obs: Readonly<TankObservation>, rng: DeterministicRng): TankAction;
-}
-```
+### 3. Add a New Game Mode
 
-### Purity & Safety Rules for Strategies
-1. **Never call `Math.random()` or `Date.now()`** — always use the isolated `rng` passed into `decide(obs, rng)` so replays and cross-environment state hashes stay bit-identical.
-2. **Keep `collectDebug` side-effect-free** — only build `action.debug` when `obs.collectDebug === true`, and never change RNG consumption or control decisions based on `obs.collectDebug`.
-3. **Fault Isolation** — `safeDecide` clamps all outputs and catches exceptions (degrading a faulty tick to idle), so buggy strategies can never crash a tournament.
-
----
-
-## Step-by-Step: Add a New Strategy
-
-### Step 1: Create your strategy file under `src/strategies/`
-
-For example, create `src/strategies/sentinelOrbit.js`:
-
-```js
-/**
- * Minimal example strategy: SentinelOrbit
- * Orbits the arena center while lead-aiming the nearest visible enemy.
- */
-
-import { angleDiff } from '../core/action.js';
-import {
-  avoidImmediateWall,
-  computeLeadAim,
-  inspectShotLine,
-  steerTowardAngle,
-} from './common.js';
-
-export const MANIFEST = Object.freeze({
-  id: 'sentinel-orbit',
-  name: 'SentinelOrbit',
-  paradigm: 'Geometric Orbit',
-  tagline: 'Holds an orbital ring around the storm center and snaps lead shots.',
-  color: '#38bdf8',
-  version: '1.0.0',
-});
-
-export function createSentinelOrbitStrategy() {
-  let orbitDir = 1;
-
-  return {
-    manifest: MANIFEST,
-
-    init(config) {
-      // Reset all per-match state cleanly here so mirror matches stay isolated
-      orbitDir = config.tankId.length % 2 === 0 ? 1 : -1;
-    },
-
-    decide(obs, rng) {
-      const { self, arena, visibleEnemies } = obs;
-
-      // 1. Orbit the storm center at ~140px radius
-      const cx = arena.storm.x;
-      const cy = arena.storm.y;
-      const dx = self.x - cx;
-      const dy = self.y - cy;
-      const dist = Math.hypot(dx, dy) || 1;
-      const targetRadius = Math.min(140, arena.storm.radius * 0.55);
-
-      const radialPull = dist > targetRadius ? -0.6 : 0.4;
-      const ux = dx / dist;
-      const uy = dy / dist;
-      const desiredX = ux * radialPull - uy * orbitDir;
-      const desiredY = uy * radialPull + ux * orbitDir;
-
-      const rawAngle = Math.atan2(desiredY, desiredX);
-      const safeAngle = avoidImmediateWall(arena, self, rawAngle, 34);
-      const move = steerTowardAngle(self.heading, safeAngle, 0.9, true);
-
-      // 2. Track nearest visible enemy and fire when sightline is clear
-      const target = visibleEnemies[0] || null;
-      let aimAngle = self.heading;
-      let fire = false;
-
-      if (target) {
-        const lead = computeLeadAim(self, target);
-        aimAngle = lead.angle;
-        const aimErr = Math.abs(angleDiff(self.turretAngle, aimAngle));
-        const shot = inspectShotLine(arena, self, self.turretAngle, target.distance);
-        if (aimErr < 0.16 && shot.clear && self.fireCooldown === 0 && self.ammo > 0) {
-          fire = true;
-        }
-      } else if (rng.chance(0.01)) {
-        orbitDir = -orbitDir;
-      }
-
-      // 3. Optional Mind-Ray overlay (pure spectator data; never read by physics)
-      let debug;
-      if (obs.collectDebug) {
-        debug = {
-          intentLabel: target ? `Engaging ${target.id}` : 'Orbiting Storm Core',
-          vectors: [
-            { x: self.x, y: self.y, dx: Math.cos(safeAngle) * 42, dy: Math.sin(safeAngle) * 42, kind: 'net' },
-            { x: self.x, y: self.y, dx: Math.cos(aimAngle) * 54, dy: Math.sin(aimAngle) * 54, kind: 'aim' },
-          ],
-          markers: target
-            ? [{ x: target.x, y: target.y, radius: 16, label: 'LOCK', kind: 'target' }]
-            : undefined,
-        };
-      }
-
-      return {
-        throttle: move.throttle,
-        turn: move.turn,
-        aimAngle,
-        fire,
-        debug,
-      };
-    },
-  };
-}
-```
-
-### Step 2: Register it in `src/strategies/index.js`
-
-Import your manifest & factory and register it:
-
-```js
-import {
-  createSentinelOrbitStrategy,
-  MANIFEST as SENTINEL_ORBIT_MANIFEST,
-} from './sentinelOrbit.js';
-
-registerStrategy({
-  manifest: SENTINEL_ORBIT_MANIFEST,
-  create: createSentinelOrbitStrategy,
-});
-```
-
-### Step 3: (Optional) Add an educational profile in `src/ui/explainers.js`
-
-Add a `'sentinel-orbit'` entry to `BRAIN_EXPLAINERS` in `src/ui/explainers.js` to give your bot a custom formula, Mind-Ray legend, strength, and blind spot in the **Brain Lab** and sidebar explainer. (Unlisted strategies automatically get a clean default card.)
-
-### Step 4: Verify & Benchmark!
-
-```bash
-# Confirm purity, fault-safety, and zero-NaN invariants
-npm test
-
-# Pit your strategy against the built-in roster in CLI
-npm run sim -- --mode ffa --seeds 12 --bots sentinel-orbit,a-star,flow-field,monte-carlo,bayes-hunter,greedy-blitz
-
-# Watch your brain's Mind-Ray live in the browser
-npm run serve
-```
+1. **Implement a mode handler** in [`src/core/modes.js`](src/core/modes.js) exporting `{ meta, getDefaultStormStartTick, initState, step, onEliminate, onKill, buildObservation, checkVictory, computePlacements }` and add it to `MODE_REGISTRY`.
+   - Use `streamDeriver.derive('__mode__', tick)` for any mode randomness.
+   - Hash any new dynamic mode fields in [`src/core/hash.js`](src/core/hash.js).
+2. **Render mode objects & HUD:** Draw custom arena objects in `drawModeWorldObjects()` in [`src/ui/renderer.js`](src/ui/renderer.js), add a mode banner in `updateModeBannerDom()` in [`src/ui/app.js`](src/ui/app.js), and add play-by-play formatting in [`src/ui/commentary.js`](src/ui/commentary.js). The Mode Strip pills and URL hash replay codec (`?mode=<id>`) automatically pick up every mode in `MODE_REGISTRY`!
 
 ---
 

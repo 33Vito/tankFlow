@@ -1,11 +1,13 @@
 /**
  * Chunked asynchronous tournament runner for the browser UI.
- * Executes headless matches via the pure core engine one match (or small time-sliced chunk)
- * at a time so the UI never freezes, streaming live Elo leaderboard & match records
- * with bit-identical schedule/math to src/tournament/runner.js.
+ * Executes headless matches via the pure core engine one match at a time so
+ * the UI stays 100% fluid, streaming live Elo leaderboard & clickable match records
+ * with bit-identical math to src/tournament/runner.js.
+ * Supports Overdrive game modes, mutators, Boss Raid, and Classic Parity.
  */
 
 import { TICK_RATE } from '../core/constants.js';
+import { ARCHETYPE_REGISTRY } from '../core/archetypes.js';
 import { runMatch } from '../core/engine.js';
 import { MAP_IDS } from '../core/maps.js';
 import { hashString32 } from '../core/prng.js';
@@ -19,10 +21,6 @@ import {
   updateEloPair,
 } from '../tournament/elo.js';
 
-/**
- * Compute deterministic 16-char summary digest across completed matches.
- * @param {readonly { stateHash: string }[]} matches
- */
 function computeTournamentHash(matches) {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -36,19 +34,18 @@ function computeTournamentHash(matches) {
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
 
-/**
- * @param {readonly string[]} entrants
- */
-function createStatsAccumulator(entrants) {
+function createStatsAccumulator(entrants, parityMode = false) {
   /** @type {Map<string, any>} */
   const stats = new Map();
   for (const id of entrants) {
     const meta = getStrategy(id)?.manifest;
+    const arch = !parityMode ? ARCHETYPE_REGISTRY[id] : null;
     stats.set(id, {
       id,
       name: meta?.name || id,
+      codename: arch?.codename || meta?.paradigm || 'Custom',
       paradigm: meta?.paradigm || 'Custom',
-      color: meta?.color || '#94a3b8',
+      color: arch?.palette?.primary || meta?.color || '#94a3b8',
       matches: 0,
       wins: 0,
       draws: 0,
@@ -65,10 +62,6 @@ function createStatsAccumulator(entrants) {
   return stats;
 }
 
-/**
- * @param {Map<string, any>} statsMap
- * @param {Map<string, number>} ratings
- */
 function buildLeaderboard(statsMap, ratings) {
   const rows = [];
   for (const [id, s] of statsMap.entries()) {
@@ -77,6 +70,7 @@ function buildLeaderboard(statsMap, ratings) {
     rows.push({
       id: s.id,
       name: s.name,
+      codename: s.codename,
       paradigm: s.paradigm,
       color: s.color,
       elo: Number(elo.toFixed(1)),
@@ -108,9 +102,6 @@ function buildLeaderboard(statsMap, ratings) {
   return rows.map((row, idx) => ({ position: idx + 1, ...row }));
 }
 
-/**
- * Yield cleanly to the browser event loop so painting and user clicks stay fluid.
- */
 function yieldToBrowser() {
   return new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -118,11 +109,13 @@ function yieldToBrowser() {
 }
 
 /**
- * Start a chunked headless tournament (FFA Circuit or 1v1 Round-Robin).
- * Returns `{ promise, cancel }`.
- *
+ * Start a chunked headless tournament (Multi-Seed Circuit or 1v1 Round-Robin).
  * @param {{
  *   format?: 'ffa' | 'duel',
+ *   gameMode?: string,
+ *   mutators?: readonly string[],
+ *   parityMode?: boolean,
+ *   bossStrategy?: string | null,
  *   entrants?: readonly string[],
  *   seeds?: number,
  *   seedPrefix?: string,
@@ -134,14 +127,21 @@ function yieldToBrowser() {
  */
 export function startChunkedTournament(options = {}) {
   const format = options.format === 'duel' ? 'duel' : 'ffa';
-  const entrants = Array.from(options.entrants && options.entrants.length >= 2 ? options.entrants : BUILTIN_STRATEGY_IDS);
+  const gameMode = format === 'duel' ? 'ffa' : options.gameMode || 'ffa';
+  const mutators = Array.isArray(options.mutators) ? [...options.mutators] : [];
+  const parityMode = Boolean(options.parityMode) || mutators.includes('parity-classic');
+  const entrants = Array.from(
+    options.entrants && options.entrants.length >= 2 ? options.entrants : BUILTIN_STRATEGY_IDS
+  );
   const maps = options.maps && options.maps.length > 0 ? Array.from(options.maps) : Array.from(MAP_IDS);
-  const seedPrefix = (options.seedPrefix || (format === 'ffa' ? 'mindfield-ffa' : 'mindfield-duel')).trim();
+  const seedPrefix = (
+    options.seedPrefix || (format === 'ffa' ? `overdrive-${gameMode}` : 'overdrive-duel')
+  ).trim();
   const initialElo = DEFAULT_INITIAL_ELO;
   const kFactor = DEFAULT_K_FACTOR;
 
   const ratings = createRatingTable(entrants, initialElo);
-  const stats = createStatsAccumulator(entrants);
+  const stats = createStatsAccumulator(entrants, parityMode);
 
   /** @type {any[]} */
   const schedule = [];
@@ -199,6 +199,9 @@ export function startChunkedTournament(options = {}) {
     for (const [id, r] of ratings.entries()) eloByStrategy[id] = Number(r.toFixed(1));
     return {
       format,
+      gameMode,
+      mutators,
+      parityMode,
       entrants,
       maps,
       completed,
@@ -231,6 +234,10 @@ export function startChunkedTournament(options = {}) {
         const result = runMatch({
           seed: item.seed,
           mapId: item.mapId,
+          gameMode,
+          mutators: mutators.length > 0 ? mutators : undefined,
+          parityMode: parityMode ? true : undefined,
+          bossStrategy: options.bossStrategy || undefined,
           entrants: item.entrants,
           spawnRotation: item.spawnRotation,
           fogRadius: options.fogRadius,
@@ -249,7 +256,7 @@ export function startChunkedTournament(options = {}) {
           else s.losses += 1;
           s.totalRank += p.rank;
           s.kills += p.kills;
-          if (!p.alive) s.deaths += 1;
+          s.deaths += p.deaths ?? (!p.alive ? 1 : 0);
           s.shotsFired += p.shotsFired;
           s.shotsHit += p.shotsHit;
           s.damageDealt += p.damageDealt;
@@ -261,8 +268,11 @@ export function startChunkedTournament(options = {}) {
           seed: item.seed,
           mapId: item.mapId,
           mapName: result.mapName,
+          gameMode: result.gameMode,
+          modeName: result.modeName,
           spawnRotation: item.spawnRotation,
           winnerId: result.winnerStrategyId,
+          winnerTeam: result.winnerTeam,
           ticks: result.ticks,
           endReason: result.endReason,
           stateHash: result.stateHash,
@@ -294,6 +304,9 @@ export function startChunkedTournament(options = {}) {
         const result = runMatch({
           seed: item.seed,
           mapId: item.mapId,
+          gameMode: 'ffa',
+          mutators: mutators.length > 0 ? mutators : undefined,
+          parityMode: parityMode ? true : undefined,
           entrants: item.spawnOrder,
           fogRadius: options.fogRadius,
           maxTicks: options.maxTicks,
@@ -316,6 +329,8 @@ export function startChunkedTournament(options = {}) {
           seed: item.seed,
           mapId: item.mapId,
           mapName: result.mapName,
+          gameMode: result.gameMode,
+          modeName: result.modeName,
           duel: [item.a, item.b],
           spawnOrder: item.spawnOrder,
           mirrored: item.mirrored,
@@ -390,7 +405,6 @@ export function startChunkedTournament(options = {}) {
         options.onUpdate(makeState(idx + 1, false));
       }
 
-      // Yield every match so the UI stays 100% responsive and renders live progress
       await yieldToBrowser();
     }
 

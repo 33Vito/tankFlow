@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#040710" />
-  <title>tankFlow: Mindfield — Glass-Box Algorithmic Tank Arena</title>
+  <meta name="theme-color" content="#03030B" />
+  <title>tankFlow: OVERDRIVE — Glass-Box Algorithmic Tank Arena</title>
   <meta
     name="description"
-    content="Glass-box algorithmic tank combat arena. Watch A*, Potential Fields, Monte Carlo Rollouts, Bayesian Inference, Greedy Reflex, and Minimax clash with live Mind-Ray thought overlays."
+    content="Hyper-asymmetric glass-box algorithmic warfare. Watch A* Pathbreaker, FlowField Slipstream, MonteCarlo Gambit, BayesHunter Phantom Oracle, GreedyBlitz Overclock, and ThreatMinimax Aegis Bastion clash across 5 modes with live Mind-Ray overlays."
   />
   <link
     rel="icon"
     type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070c18'/%3E%3Crect x='12' y='16' width='40' height='32' rx='8' fill='%23111d34' stroke='%2306b6d4' stroke-width='3'/%3E%3Ccircle cx='30' cy='32' r='10' fill='%230b1324' stroke='%23e879f9' stroke-width='3'/%3E%3Crect x='36' y='29' width='20' height='6' rx='3' fill='%2306b6d4'/%3E%3C/svg%3E"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2303030B'/%3E%3Cpolygon points='32,8 54,22 54,42 32,56 10,42 10,22' fill='%23120829' stroke='%2300F5FF' stroke-width='3'/%3E%3Ccircle cx='30' cy='32' r='10' fill='%23050614' stroke='%23FF0099' stroke-width='3'/%3E%3Crect x='36' y='29' width='20' height='6' rx='3' fill='%2339FF14'/%3E%3C/svg%3E"
   />
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
@@ -25,9 +25,9 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <div class="brand-text">
             <span class="brand-title">tankFlow</span>
-            <span class="brand-sub">MINDFIELD</span>
+            <span class="brand-sub">OVERDRIVE</span>
           </div>
-          <span class="brand-tag">GLASS-BOX ARENA</span>
+          <span class="brand-tag">MINDFIELD • GLASS-BOX</span>
         </div>
 
         <nav class="nav-tabs" role="tablist" aria-label="Primary views">
@@ -60,54 +60,94 @@
         </div>
       </div>
 
-      <!-- Match Seed / Map / Fog / Roster Config Bar -->
-      <div id="config-bar" class="topbar-row config-bar">
-        <div class="control-group">
-          <label class="control-label" for="map-select">Map</label>
-          <select id="map-select" class="input-ctrl"></select>
+      <!-- Always-Accessible Quick Mode Strip + Chaos Roll (Zero Overflow on 344px) -->
+      <div class="mode-strip-bar">
+        <div id="mode-pills" class="mode-pills" role="group" aria-label="Game Modes"></div>
+
+        <div id="boss-picker-group" class="boss-picker-wrap" hidden>
+          <label class="control-label" for="boss-select">Boss</label>
+          <select id="boss-select" class="input-ctrl input-ctrl-compact" aria-label="Select Apex Boss pilot"></select>
         </div>
 
-        <div class="control-group control-seed">
-          <label class="control-label" for="seed-input">Seed</label>
-          <div class="seed-combo">
-            <input
-              id="seed-input"
-              type="text"
-              class="input-ctrl mono"
-              value="mindfield-42"
-              placeholder="Enter deterministic seed..."
-              spellcheck="false"
-            />
-            <button type="button" id="random-seed-btn" class="btn btn-ghost btn-icon" title="Generate random seed">
-              ↻
-            </button>
-            <button type="button" id="apply-match-btn" class="btn btn-primary">
-              Launch
-            </button>
-          </div>
-        </div>
-
-        <div class="control-group">
-          <label class="control-label" for="fog-select">Fog</label>
-          <select id="fog-select" class="input-ctrl">
-            <option value="default">Map Default</option>
-            <option value="off">Off (Full Sight)</option>
-            <option value="280">Radar 280px</option>
-            <option value="200">Dense 200px</option>
-          </select>
-        </div>
-
-        <div class="control-group roster-anchor">
-          <button type="button" id="roster-toggle-btn" class="btn btn-ghost">
-            Roster (6)
+        <div class="mode-strip-actions">
+          <button
+            type="button"
+            id="chaos-roll-btn"
+            class="btn btn-chaos"
+            title="Deterministically roll 2 random Chaos mutators + World Surges from the match seed"
+          >
+            🎲 Chaos Roll
           </button>
-          <div id="roster-popover" class="roster-popover" hidden>
-            <div class="roster-popover-head">
-              <span>Active Fighters (2–6)</span>
-              <button type="button" id="roster-all-btn" class="mini-btn">Select All</button>
-            </div>
-            <div id="roster-checkboxes" class="roster-checkboxes"></div>
+          <button
+            type="button"
+            id="mutators-quick-btn"
+            class="btn btn-ghost mutators-quick-btn"
+            title="Configure Overdrive mutators"
+          >
+            Mutators (1)
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Match Setup & Mutator Chips Bar -->
+      <div id="config-bar" class="config-bar">
+        <div class="config-row-main">
+          <div class="control-group">
+            <label class="control-label" for="map-select">Arena</label>
+            <select id="map-select" class="input-ctrl"></select>
           </div>
+
+          <div class="control-group control-seed">
+            <label class="control-label" for="seed-input">Seed</label>
+            <div class="seed-combo">
+              <input
+                id="seed-input"
+                type="text"
+                class="input-ctrl mono"
+                value="overdrive-42"
+                placeholder="Enter deterministic seed..."
+                spellcheck="false"
+              />
+              <button type="button" id="random-seed-btn" class="btn btn-ghost btn-icon" title="Generate random seed">
+                ↻
+              </button>
+              <button type="button" id="apply-match-btn" class="btn btn-primary">
+                Launch
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="fog-select">Fog</label>
+            <select id="fog-select" class="input-ctrl">
+              <option value="default">Map Default</option>
+              <option value="off">Off (Full Sight)</option>
+              <option value="280">Radar 280px</option>
+              <option value="200">Dense 200px</option>
+            </select>
+          </div>
+
+          <div class="control-group roster-anchor">
+            <button type="button" id="roster-toggle-btn" class="btn btn-ghost">
+              Roster (6)
+            </button>
+            <div id="roster-popover" class="roster-popover" hidden>
+              <div class="roster-popover-head">
+                <span>Active Fighters (2–6)</span>
+                <button type="button" id="roster-all-btn" class="mini-btn">Select All</button>
+              </div>
+              <div id="roster-checkboxes" class="roster-checkboxes"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stackable Deterministic Mutators Strip -->
+        <div class="mutator-bar">
+          <div class="mutator-bar-head">
+            <span class="control-label">Mutators</span>
+            <button type="button" id="mutators-clear-btn" class="mini-btn">Clear</button>
+          </div>
+          <div id="mutator-chips" class="mutator-chips" role="group" aria-label="Rule Mutators"></div>
         </div>
       </div>
     </header>
@@ -119,7 +159,11 @@
         <section class="stage-column">
           <!-- Match Telemetry Strip -->
           <div class="stage-telemetry">
-            <span id="status-map" class="telemetry-pill telemetry-map">Crossfire Pillars • mindfield-42</span>
+            <div class="telemetry-left">
+              <span id="status-mode" class="telemetry-pill telemetry-mode">BR</span>
+              <span id="status-map" class="telemetry-pill telemetry-map">Reactor Foundry • overdrive-42</span>
+              <div id="status-mutators" class="telemetry-muts"></div>
+            </div>
             <div class="telemetry-right">
               <span id="status-clock" class="telemetry-pill mono">0.0s / 60.0s (T0)</span>
               <span id="status-alive" class="telemetry-pill telemetry-alive">6/6 ALIVE</span>
@@ -127,15 +171,18 @@
             </div>
           </div>
 
-          <!-- Neon Canvas Viewport -->
+          <!-- Dynamic Mode HUD Banner (Boss Raid HP Bar / CTF Score / KOTH Hill / BR Phase) -->
+          <div id="mode-banner" class="mode-banner" hidden></div>
+
+          <!-- Hyper-Neon Canvas Viewport -->
           <div class="canvas-frame">
             <canvas
               id="arena-canvas"
               width="960"
               height="640"
-              aria-label="tankFlow: Mindfield live combat arena"
+              aria-label="tankFlow: OVERDRIVE live combat arena"
             ></canvas>
-            <div class="canvas-corner-hint">Click any tank to spotlight its Mind-Ray • Keys 1–6 toggle • Space play/pause</div>
+            <div class="canvas-corner-hint">Click any tank to spotlight Mind-Ray • Keys 1–6 toggle • Space play/pause</div>
           </div>
 
           <!-- Mind-Ray Per-Brain Overlay Controls -->
@@ -163,7 +210,15 @@
                 <button type="button" id="step-fwd-btn" class="btn btn-ghost" title="Step forward 1 tick (.)">+1</button>
                 <button type="button" id="restart-btn" class="btn btn-ghost" title="Restart match (R)">↺ Restart</button>
                 <button type="button" id="fast-sim-btn" class="btn btn-ghost" title="Simulate rest of match into timeline cache">
-                  ⚡ Full Timeline
+                  ⚡ Full
+                </button>
+                <button
+                  type="button"
+                  id="killcam-btn"
+                  class="btn btn-ghost killcam-btn is-active"
+                  title="Toggle render-only dramatic Kill-Cam slow-mo & zoom (preserves 100% determinism)"
+                >
+                  🎬 Kill-Cam: ON
                 </button>
               </div>
               <div id="speed-group" class="speed-group" aria-label="Playback speed"></div>
@@ -203,10 +258,10 @@
 
         <!-- Right Broadcast Sidebar -->
         <aside class="sidebar-column">
-          <!-- Live Scoreboard -->
+          <!-- Live Archetype Tactical Scoreboard -->
           <section class="panel-card scoreboard-card">
             <div class="card-header">
-              <h2>LIVE SCOREBOARD</h2>
+              <h2>ARCHETYPE SCOREBOARD</h2>
               <span id="scoreboard-alive-pill" class="badge-pill">6/6 ALIVE</span>
             </div>
             <div id="scoreboard-list" class="scoreboard-list"></div>
@@ -216,7 +271,7 @@
           <section class="panel-card explainer-card">
             <div class="card-header">
               <h2>HOW THIS BRAIN THINKS</h2>
-              <span class="badge-pill badge-edu">CS LAB</span>
+              <span class="badge-pill badge-edu">OVERDRIVE LAB</span>
             </div>
             <div id="explainer-tabs" class="explainer-tabs"></div>
             <div id="explainer-body" class="explainer-body"></div>
@@ -234,28 +289,51 @@
             <span class="badge-pill">CHUNKED • ZERO-SUM ELO</span>
           </div>
           <p class="tourney-intro">
-            Runs deterministic multi-seed FFA circuits or mirrored 1v1 round-robins directly in your browser using the pure simulation core. Click any match, upset, or matrix cell to launch its exact replay in the Live Arena.
+            Runs deterministic multi-seed Overdrive circuits (FFA, KOTH, CTF, Battle Royale, Boss Raid) or mirrored 1v1 round-robins directly in your browser using the pure simulation core. Click any match, upset, or matrix cell to launch its bit-identical replay in the Live Arena.
           </p>
 
           <div class="tourney-form-grid">
             <div class="control-group">
               <label class="control-label" for="tourney-format">Format</label>
               <select id="tourney-format" class="input-ctrl">
-                <option value="ffa">Multi-Seed FFA Circuit</option>
+                <option value="ffa">Multi-Seed Circuit</option>
                 <option value="duel">1v1 Round-Robin Matrix</option>
               </select>
             </div>
             <div class="control-group">
-              <label class="control-label" id="tourney-seeds-label" for="tourney-seeds">Seeds</label>
-              <input id="tourney-seeds" type="number" class="input-ctrl mono" value="16" min="1" max="80" />
+              <label class="control-label" for="tourney-mode">Game Mode</label>
+              <select id="tourney-mode" class="input-ctrl">
+                <option value="ffa">Overdrive FFA (Default)</option>
+                <option value="koth">King of the Hill</option>
+                <option value="ctf">Capture the Core</option>
+                <option value="battle-royale">Battle Royale</option>
+                <option value="boss-raid">Boss Raid (1v5)</option>
+              </select>
             </div>
             <div class="control-group">
-              <label class="control-label" for="tourney-prefix">Seed Prefix</label>
-              <input id="tourney-prefix" type="text" class="input-ctrl mono" value="mindfield-ffa" />
+              <label class="control-label" for="tourney-mutators">Ruleset / Mutator</label>
+              <select id="tourney-mutators" class="input-ctrl">
+                <option value="">Overdrive Archetypes</option>
+                <option value="parity-classic">Classic Parity (Equal Stats)</option>
+                <option value="meteor-shower">Orbital Meteors</option>
+                <option value="low-gravity-shells">Low-G Ricochet</option>
+                <option value="hyper-turbo">2× Overdrive Turbo</option>
+                <option value="ammo-frenzy">Ammo Frenzy</option>
+                <option value="glass-cannon">Glass Cannon</option>
+                <option value="dense-fog">Blackout Radar</option>
+              </select>
             </div>
             <div class="control-group">
               <label class="control-label" for="tourney-map">Map Suite</label>
               <select id="tourney-map" class="input-ctrl"></select>
+            </div>
+            <div class="control-group">
+              <label class="control-label" id="tourney-seeds-label" for="tourney-seeds">Seeds</label>
+              <input id="tourney-seeds" type="number" class="input-ctrl mono" value="12" min="1" max="80" />
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="tourney-prefix">Seed Prefix</label>
+              <input id="tourney-prefix" type="text" class="input-ctrl mono" value="overdrive-ffa" />
             </div>
           </div>
 
@@ -312,7 +390,7 @@
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Brain</th>
+                  <th>Archetype / Brain</th>
                   <th>Elo</th>
                   <th>Record</th>
                   <th>Win %</th>
@@ -356,7 +434,7 @@
                   <th>#</th>
                   <th>Map</th>
                   <th>Seed</th>
-                  <th>Format</th>
+                  <th>Mode / Format</th>
                   <th>Winner</th>
                   <th>Duration</th>
                   <th>Upset</th>
@@ -374,13 +452,13 @@
       </div>
     </section>
 
-    <!-- TAB 3: BRAIN LAB (EDUCATIONAL GUIDE) -->
+    <!-- TAB 3: BRAIN LAB (OVERDRIVE ARCHETYPE & WEAPON SHOWCASE) -->
     <section class="main-content" data-tab-panel="brains" hidden>
       <div class="brain-lab-intro panel-card">
         <div>
-          <h2>ALGORITHMIC MARTIAL ARTS — THE SIX MIND-RAY BRAINS</h2>
+          <h2>OVERDRIVE ARCHETYPE LAB — SIX WEAPONIZED CS PARADIGMS</h2>
           <p>
-            Every tank in <strong>tankFlow: Mindfield</strong> shares identical hardware: 100 HP, 145 px/s top speed, 420 px/s shells, 5 ammo slots, and identical cooldowns. The only difference is the computer science paradigm steering the chassis — projected live on the battlefield via Mind-Ray overlays.
+            In <strong>tankFlow: OVERDRIVE</strong>, every computer science paradigm pilots a bespoke hull spanning a <strong>1.8× hitbox range</strong> (<code>r=10.5px</code> hover-dart to <code>r=19px</code> siege bastion; <code>r=28px</code> Apex Boss), fires a physics-bending signature weapon tied to its math, and triggers a cooldown Special Ability — all projected live via <strong>Mind-Ray overlays</strong>. Need strict apples-to-apples CS classroom parity? Toggle the <strong>Classic Parity</strong> mutator anytime!
           </p>
         </div>
       </div>

@@ -1,12 +1,17 @@
 /**
- * tankFlow: Mindfield — Browser Spectator Application Controller
+ * tankFlow: OVERDRIVE — Browser Spectator Application Controller
  * Plain ES modules, zero dependencies, zero build step.
- * Imports the pure deterministic core and connects it to the decoupled Canvas 2D renderer,
- * timeline scrubber, auto-commentary ticker, Mind-Ray inspector, Brain Lab, and chunked Tournament tab.
+ * Connects the pure deterministic Round-2 core to the hyper-neon Canvas 2D renderer,
+ * render-only Kill-Cam slow-mo accumulator, Mode Strip, Mutator Chips + Chaos Roll,
+ * Archetype Tactical Scoreboard Cards, Overdrive Brain Lab, and chunked Tournament runner.
  */
 
 import { DEFAULT_FOG_RADIUS, DT, TICK_RATE } from '../core/constants.js';
+import { ARCHETYPE_REGISTRY, STANDARD_ARCHETYPE } from '../core/archetypes.js';
 import { getMapPreset, MAP_PRESETS } from '../core/maps.js';
+import { getGameMode, listGameModes } from '../core/modes.js';
+import { MUTATOR_IDS, MUTATOR_REGISTRY, resolveActiveMutators } from '../core/mutators.js';
+import { getSpecialSpec, getWeaponSpec } from '../core/weapons.js';
 import {
   buildReplayUrl,
   decodeReplayHash,
@@ -21,23 +26,27 @@ import {
 import { buildCommentaryLog, extractHighlightPins, formatTickTime } from './commentary.js';
 import { getBrainExplainer } from './explainers.js';
 import { createArenaRenderer } from './renderer.js';
+import { renderArchetypeSvg } from './silhouettes.js';
 import { createMatchSession } from './timeline.js';
 import { startChunkedTournament } from './tournamentRunner.js';
 
 const SPEED_OPTIONS = [0.5, 1, 2, 4, 8];
 
+const MODE_COLORS = Object.freeze({
+  ffa: '#00F5FF',
+  koth: '#39FF14',
+  ctf: '#BF00FF',
+  'battle-royale': '#FF6A00',
+  'boss-raid': '#FF1744',
+});
+
 const SEED_ADJECTIVES = [
-  'neon', 'quantum', 'cyber', 'hyper', 'prism', 'pulse', 'vector', 'nova', 'flux', 'apex',
+  'overdrive', 'neon', 'quantum', 'cyber', 'hyper', 'prism', 'pulse', 'vector', 'nova', 'apex',
 ];
 const SEED_NOUNS = [
-  'arena', 'matrix', 'grid', 'gauntlet', 'vortex', 'sector', 'rift', 'circuit', 'core', 'clash',
+  'foundry', 'nexus', 'arena', 'matrix', 'vortex', 'rift', 'circuit', 'core', 'clash', 'storm',
 ];
 
-/**
- * Escape HTML special characters for safe template insertion.
- * @param {unknown} value
- * @returns {string}
- */
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -47,9 +56,6 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * Generate a fun human-readable random seed string (presentation-only).
- */
 function generateRandomSeed() {
   const adj = SEED_ADJECTIVES[Math.floor(Math.random() * SEED_ADJECTIVES.length)];
   const noun = SEED_NOUNS[Math.floor(Math.random() * SEED_NOUNS.length)];
@@ -57,11 +63,6 @@ function generateRandomSeed() {
   return `${adj}-${noun}-${num}`;
 }
 
-/**
- * Validate entrants list against registered strategies, preserving valid IDs.
- * @param {readonly string[] | undefined} raw
- * @returns {string[]}
- */
 function sanitizeEntrants(raw) {
   if (!Array.isArray(raw) || raw.length === 0) {
     return Array.from(BUILTIN_STRATEGY_IDS);
@@ -73,11 +74,16 @@ function sanitizeEntrants(raw) {
   return valid.slice(0, 6);
 }
 
-/**
- * Bootstrap the tankFlow spectator application.
- */
+function getDisplayColor(strategyId, parity = false) {
+  if (!parity && ARCHETYPE_REGISTRY[strategyId]) {
+    return ARCHETYPE_REGISTRY[strategyId].palette.primary;
+  }
+  return getStrategy(strategyId)?.manifest?.color || '#00F5FF';
+}
+
 function initApp() {
   const strategies = listStrategies();
+  const gameModes = listGameModes();
 
   // --- DOM References ---
   const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('arena-canvas'));
@@ -86,11 +92,19 @@ function initApp() {
   const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
   const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 
-  // Header controls
+  // Header & Mode Strip controls
   const topbarEl = /** @type {HTMLElement | null} */ (document.querySelector('.topbar'));
   const settingsToggleBtn = /** @type {HTMLButtonElement | null} */ (
     document.getElementById('settings-toggle-btn')
   );
+  const modePillsEl = /** @type {HTMLElement} */ (document.getElementById('mode-pills'));
+  const bossPickerGroupEl = /** @type {HTMLElement} */ (document.getElementById('boss-picker-group'));
+  const bossSelectEl = /** @type {HTMLSelectElement} */ (document.getElementById('boss-select'));
+  const chaosRollBtn = /** @type {HTMLButtonElement} */ (document.getElementById('chaos-roll-btn'));
+  const mutatorsQuickBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mutators-quick-btn'));
+  const mutatorChipsEl = /** @type {HTMLElement} */ (document.getElementById('mutator-chips'));
+  const mutatorsClearBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mutators-clear-btn'));
+
   const mapSelect = /** @type {HTMLSelectElement} */ (document.getElementById('map-select'));
   const seedInput = /** @type {HTMLInputElement} */ (document.getElementById('seed-input'));
   const fogSelect = /** @type {HTMLSelectElement} */ (document.getElementById('fog-select'));
@@ -102,11 +116,14 @@ function initApp() {
   const rosterCheckboxesEl = /** @type {HTMLElement} */ (document.getElementById('roster-checkboxes'));
   const toastEl = /** @type {HTMLElement} */ (document.getElementById('toast'));
 
-  // Arena status bar
+  // Arena status bar & Mode HUD banner
+  const statusModeEl = /** @type {HTMLElement} */ (document.getElementById('status-mode'));
   const statusMapEl = /** @type {HTMLElement} */ (document.getElementById('status-map'));
+  const statusMutatorsEl = /** @type {HTMLElement} */ (document.getElementById('status-mutators'));
   const statusClockEl = /** @type {HTMLElement} */ (document.getElementById('status-clock'));
   const statusAliveEl = /** @type {HTMLElement} */ (document.getElementById('status-alive'));
   const statusHashEl = /** @type {HTMLElement} */ (document.getElementById('status-hash'));
+  const modeBannerEl = /** @type {HTMLElement} */ (document.getElementById('mode-banner'));
 
   // Mind-Ray bar
   const mrAllBtn = /** @type {HTMLButtonElement} */ (document.getElementById('mr-all-btn'));
@@ -120,6 +137,7 @@ function initApp() {
   const stepFwdBtn = /** @type {HTMLButtonElement} */ (document.getElementById('step-fwd-btn'));
   const restartBtn = /** @type {HTMLButtonElement} */ (document.getElementById('restart-btn'));
   const fastSimBtn = /** @type {HTMLButtonElement} */ (document.getElementById('fast-sim-btn'));
+  const killcamBtn = /** @type {HTMLButtonElement} */ (document.getElementById('killcam-btn'));
   const speedGroupEl = /** @type {HTMLElement} */ (document.getElementById('speed-group'));
   const timelineSlider = /** @type {HTMLInputElement} */ (document.getElementById('timeline-slider'));
   const timelineFillEl = /** @type {HTMLElement} */ (document.getElementById('timeline-fill'));
@@ -140,6 +158,8 @@ function initApp() {
 
   // Tournament DOM
   const tourneyFormatEl = /** @type {HTMLSelectElement} */ (document.getElementById('tourney-format'));
+  const tourneyModeEl = /** @type {HTMLSelectElement} */ (document.getElementById('tourney-mode'));
+  const tourneyMutatorsEl = /** @type {HTMLSelectElement} */ (document.getElementById('tourney-mutators'));
   const tourneySeedsEl = /** @type {HTMLInputElement} */ (document.getElementById('tourney-seeds'));
   const tourneySeedsLabelEl = /** @type {HTMLElement} */ (document.getElementById('tourney-seeds-label'));
   const tourneyPrefixEl = /** @type {HTMLInputElement} */ (document.getElementById('tourney-prefix'));
@@ -166,6 +186,15 @@ function initApp() {
   let playing = true;
   let speed = 1;
   let showIntentLabels = true;
+  let killCamEnabled = true;
+
+  let selectedMode = 'battle-royale';
+  /** @type {Set<string>} */
+  let selectedMutators = new Set(['meteor-shower']);
+  let selectedBoss = '';
+  /** @type {string[]} */
+  let selectedRoster = Array.from(BUILTIN_STRATEGY_IDS);
+
   /** @type {Set<string>} */
   let enabledMindRays = new Set();
   /** @type {string | null} */
@@ -173,45 +202,89 @@ function initApp() {
   /** @type {string | null} */
   let hoveredTankId = null;
   let selectedExplainerId = 'a-star';
-  /** @type {string[]} */
-  let selectedRoster = Array.from(BUILTIN_STRATEGY_IDS);
   /** @type {Record<string, number>} */
   let latestTournamentElo = {};
 
-  // Commentary cache keyed to recorded event count so we don't recompute unnecessarily
+  // Commentary & HUD dirty caches
   let cachedEventCount = -1;
   /** @type {ReturnType<typeof buildCommentaryLog>} */
   let cachedAllCommentary = [];
   let lastRenderedPinCount = '';
   let lastRenderedTick = -1;
+  let lastHudDomPaintMs = 0;
   let suppressHashListener = false;
   let toastTimer = null;
 
-  // Tournament runtime state
   /** @type {ReturnType<typeof startChunkedTournament> | null} */
   let activeTourneyHandle = null;
   /** @type {any} */
   let lastTourneyState = null;
 
-  // --- Toast Helper ---
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add('is-visible');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.classList.remove('is-visible');
-    }, 2200);
+    }, 2400);
   }
 
   // --- Populate Static Select Controls ---
   function initControls() {
-    // Map selects
+    // Mode pills
+    modePillsEl.innerHTML = gameModes
+      .map((m) => {
+        const col = MODE_COLORS[m.id] || '#00F5FF';
+        return `
+          <button
+            type="button"
+            class="mode-pill"
+            data-mode-id="${escapeHtml(m.id)}"
+            style="--mode-color:${col}"
+            title="${escapeHtml(m.description)}"
+          >
+            <span>${escapeHtml(m.shortLabel)}</span>
+            <span class="mode-pill-tag">${escapeHtml(m.id === 'battle-royale' ? 'ROYALE' : m.id === 'boss-raid' ? '1v5' : m.id === 'ctf' ? 'CORES' : m.id === 'koth' ? 'HILL' : 'BRAWL')}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    // Boss selector
+    bossSelectEl.innerHTML =
+      `<option value="">Seeded Auto</option>` +
+      strategies
+        .map((s) => {
+          const arch = ARCHETYPE_REGISTRY[s.id];
+          const label = arch ? `${s.name} (${arch.codename})` : s.name;
+          return `<option value="${escapeHtml(s.id)}">${escapeHtml(label)}</option>`;
+        })
+        .join('');
+
+    // Mutator toggle chips
+    mutatorChipsEl.innerHTML = MUTATOR_IDS.map((id) => {
+      const meta = MUTATOR_REGISTRY[id];
+      return `
+        <button
+          type="button"
+          class="mutator-chip"
+          data-mut-id="${escapeHtml(id)}"
+          style="--mut-color:${escapeHtml(meta.color)}"
+          title="${escapeHtml(meta.name)}: ${escapeHtml(meta.description)}"
+        >
+          <span class="mut-dot"></span>
+          <span>${escapeHtml(meta.shortLabel)}</span>
+        </button>
+      `;
+    }).join('');
+
+    // Map selects (6 presets including Reactor Foundry & Warp Nexus)
     mapSelect.innerHTML = MAP_PRESETS.map(
-      (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`
+      (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.hasHazards ? ' ⚡' : ''}</option>`
     ).join('');
 
     tourneyMapEl.innerHTML =
-      `<option value="all">All 4 Maps (Balanced Rotation)</option>` +
+      `<option value="all">All ${MAP_PRESETS.length} Maps (Balanced Rotation)</option>` +
       MAP_PRESETS.map(
         (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`
       ).join('');
@@ -222,36 +295,56 @@ function initApp() {
         `<button type="button" class="speed-btn${s === speed ? ' is-active' : ''}" data-speed="${s}">${s}x</button>`
     ).join('');
 
-    // Roster popover checkboxes
     renderRosterPopover();
 
     // Tournament roster toggles
     tourneyRosterEl.innerHTML = strategies
-      .map(
-        (s) => `
-          <label class="tourney-roster-chip" style="--chip-color:${escapeHtml(s.color)}">
+      .map((s) => {
+        const col = getDisplayColor(s.id, false);
+        return `
+          <label class="tourney-roster-chip" style="--chip-color:${escapeHtml(col)}">
             <input type="checkbox" value="${escapeHtml(s.id)}" checked />
             <span class="chip-dot"></span>
             <span>${escapeHtml(s.name)}</span>
           </label>
-        `
-      )
+        `;
+      })
       .join('');
 
-    // Brain Lab full educational gallery
     renderBrainLab();
   }
 
+  function renderModeAndMutatorControls() {
+    for (const btn of modePillsEl.querySelectorAll('[data-mode-id]')) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-mode-id') === selectedMode);
+    }
+
+    bossPickerGroupEl.hidden = selectedMode !== 'boss-raid';
+    bossSelectEl.value = selectedBoss;
+
+    for (const chip of mutatorChipsEl.querySelectorAll('[data-mut-id]')) {
+      const id = chip.getAttribute('data-mut-id');
+      chip.classList.toggle('is-on', id ? selectedMutators.has(id) : false);
+    }
+
+    mutatorsQuickBtn.textContent =
+      selectedMutators.size > 0 ? `Mutators (${selectedMutators.size})` : 'Mutators';
+    mutatorsQuickBtn.classList.toggle('is-active', selectedMutators.size > 0);
+  }
+
   function renderRosterPopover() {
+    const parity = selectedMutators.has('parity-classic');
     rosterCheckboxesEl.innerHTML = strategies
       .map((s) => {
         const checked = selectedRoster.includes(s.id);
+        const col = getDisplayColor(s.id, parity);
+        const arch = ARCHETYPE_REGISTRY[s.id];
         return `
-          <label class="roster-option" style="--chip-color:${escapeHtml(s.color)}">
+          <label class="roster-option" style="--chip-color:${escapeHtml(col)}">
             <input type="checkbox" value="${escapeHtml(s.id)}" ${checked ? 'checked' : ''} />
             <span class="chip-dot"></span>
             <span class="roster-option-name">${escapeHtml(s.name)}</span>
-            <span class="roster-option-paradigm">${escapeHtml(s.paradigm)}</span>
+            <span class="roster-option-paradigm">${escapeHtml(arch ? arch.codename : s.paradigm)}</span>
           </label>
         `;
       })
@@ -259,7 +352,6 @@ function initApp() {
     rosterToggleBtn.textContent = `Roster (${selectedRoster.length})`;
   }
 
-  // --- Settings Disclosure (Compact Mobile / Short-Landscape Topbar) ---
   function setSettingsOpen(open) {
     if (!topbarEl || !settingsToggleBtn) return;
     topbarEl.classList.toggle('is-settings-open', open);
@@ -270,7 +362,6 @@ function initApp() {
     renderer.resize();
   }
 
-  // --- Tab Switching ---
   function switchTab(nextTab) {
     activeTab = nextTab;
     for (const btn of tabButtons) {
@@ -287,7 +378,6 @@ function initApp() {
     }
   }
 
-  // --- Sync URL Hash ---
   function syncUrlHash(config) {
     const nextHash = encodeReplayHash(config);
     if (window.location.hash === nextHash) return;
@@ -303,28 +393,30 @@ function initApp() {
   }
 
   // --- Load / Start a Match ---
-  /**
-   * @param {{
-   *   seed?: string | number,
-   *   mapId?: string,
-   *   entrants?: readonly string[],
-   *   fogRadius?: number,
-   *   maxTicks?: number,
-   *   stormStartTick?: number,
-   *   spawnRotation?: number,
-   *   enablePickups?: boolean,
-   * }} matchCfg
-   * @param {{ autoPlay?: boolean, syncHash?: boolean, spotlightStrategyId?: string | null }} [opts]
-   */
   function loadMatch(matchCfg, opts = {}) {
     const preset = getMapPreset(matchCfg.mapId || 'open-yard');
+    const modeHandler = getGameMode(matchCfg.gameMode || 'ffa');
     const entrants = sanitizeEntrants(matchCfg.entrants);
+    const seed = String(matchCfg.seed ?? 'overdrive-42').trim() || 'overdrive-42';
+
+    const resolvedMuts = resolveActiveMutators(seed, matchCfg.mutators, {
+      parityMode: matchCfg.parityMode,
+      chaosRoll: matchCfg.chaosRoll,
+    });
+
+    selectedMode = modeHandler.meta.id;
+    selectedMutators = new Set(resolvedMuts);
+    selectedBoss = selectedMode === 'boss-raid' ? String(matchCfg.bossStrategy || '') : '';
     selectedRoster = Array.from(new Set(entrants));
     if (selectedRoster.length < 2) selectedRoster = Array.from(BUILTIN_STRATEGY_IDS);
 
     const normalized = {
-      seed: String(matchCfg.seed ?? 'mindfield-42').trim() || 'mindfield-42',
+      seed,
       mapId: preset.id,
+      gameMode: selectedMode,
+      mutators: resolvedMuts.length > 0 ? resolvedMuts : undefined,
+      bossStrategy: selectedBoss || undefined,
+      parityMode: matchCfg.parityMode === true ? true : undefined,
       entrants,
       fogRadius: matchCfg.fogRadius,
       maxTicks: matchCfg.maxTicks,
@@ -360,7 +452,7 @@ function initApp() {
       selectedExplainerId = snap.tanks[0]?.strategyId || 'a-star';
     }
 
-    // Sync header form controls to current match
+    // Sync header form controls
     mapSelect.value = snap.mapId;
     seedInput.value = snap.seed;
     if (matchCfg.fogRadius === undefined) {
@@ -372,6 +464,7 @@ function initApp() {
     } else {
       fogSelect.value = '280';
     }
+    renderModeAndMutatorControls();
     renderRosterPopover();
 
     // Reset commentary & scrubber caches
@@ -380,13 +473,19 @@ function initApp() {
     lastRenderedPinCount = '';
     lastRenderedTick = -1;
 
-    // Configure timeline slider bounds
+    // Configure timeline slider & storm marker
     const maxTicks = session.getMaxTicks();
+    const stormStart = session.getStormStartTick();
     timelineSlider.max = String(maxTicks);
     timelineSlider.value = '0';
-    const stormPct = Math.min(100, Math.max(0, (session.getStormStartTick() / maxTicks) * 100));
-    timelineStormMarkEl.style.left = `${stormPct}%`;
-    timelineStormMarkEl.title = `Storm shrink starts at ${formatTickTime(session.getStormStartTick())}`;
+    if (Number.isFinite(stormStart) && stormStart < maxTicks) {
+      timelineStormMarkEl.hidden = false;
+      const stormPct = Math.min(100, Math.max(0, (stormStart / maxTicks) * 100));
+      timelineStormMarkEl.style.left = `${stormPct}%`;
+      timelineStormMarkEl.title = `Storm shrink starts at ${formatTickTime(stormStart)}`;
+    } else {
+      timelineStormMarkEl.hidden = true;
+    }
 
     playing = opts.autoPlay !== false;
     updatePlayPauseButton();
@@ -401,8 +500,8 @@ function initApp() {
   }
 
   function readFormConfig() {
-    const seed = seedInput.value.trim() || 'mindfield-42';
-    const mapId = mapSelect.value || 'open-yard';
+    const seed = seedInput.value.trim() || 'overdrive-42';
+    const mapId = mapSelect.value || 'reactor-foundry';
     /** @type {number | undefined} */
     let fogRadius;
     if (fogSelect.value === 'off') fogRadius = Infinity;
@@ -412,6 +511,9 @@ function initApp() {
     return {
       seed,
       mapId,
+      gameMode: selectedMode,
+      mutators: Array.from(selectedMutators).sort(),
+      bossStrategy: selectedMode === 'boss-raid' && selectedBoss ? selectedBoss : undefined,
       entrants: selectedRoster.length >= 2 ? [...selectedRoster] : Array.from(BUILTIN_STRATEGY_IDS),
       fogRadius,
     };
@@ -466,7 +568,6 @@ function initApp() {
 
     if (solo) {
       if (spotlightTankId === tankId && enabledMindRays.size === 1) {
-        // Clicking spotlight again restores all brains
         spotlightTankId = null;
         enabledMindRays = new Set(snap.tanks.map((t) => t.id));
       } else {
@@ -502,6 +603,7 @@ function initApp() {
       eloByStrategy: latestTournamentElo,
       mapName: snap.mapName,
       radarRange: snap.radarRange,
+      gameMode: snap.gameMode,
     });
   }
 
@@ -537,7 +639,6 @@ function initApp() {
     const viewTick = session.getViewTick();
     const visible = cachedAllCommentary.filter((c) => c.tick <= viewTick);
 
-    // Latest headline (prefer latest priority >= 2 if within recent window, else latest)
     const latest = visible[visible.length - 1];
     if (latest) {
       commentaryHeadlineEl.innerHTML = `
@@ -549,7 +650,6 @@ function initApp() {
       commentaryHeadlineEl.innerHTML = `<span class="comm-headline-text">Awaiting match kickoff...</span>`;
     }
 
-    // Reverse chronological feed (newest on top), max 28 items for crispness
     const recent = visible.slice(-28).reverse();
     commentaryFeedEl.innerHTML = recent
       .map(
@@ -568,17 +668,124 @@ function initApp() {
       .join('');
   }
 
-  // --- Scoreboard DOM ---
+  // --- Mode HUD Banner (Boss HP / CTF Score / KOTH Control / BR Phase) ---
+  function updateModeBannerDom(snap) {
+    const ms = snap.modeState;
+    if (!ms || snap.gameMode === 'ffa') {
+      modeBannerEl.hidden = true;
+      return;
+    }
+
+    modeBannerEl.hidden = false;
+
+    if (snap.gameMode === 'boss-raid') {
+      const boss = snap.tanks.find((t) => t.isBoss) || snap.tanks.find((t) => t.id === ms.bossId);
+      const hp = Math.max(0, ms.bossHp ?? boss?.hp ?? 0);
+      const maxHp = Math.max(1, ms.bossMaxHp ?? boss?.maxHp ?? 600);
+      const pct = Math.min(100, (hp / maxHp) * 100);
+      const phase = ms.bossPhase || 1;
+      const lives = ms.raiderLivesRemaining ?? 0;
+      const novaSec = phase >= 2 ? ` • NOVA ${(Math.max(0, ms.novaCooldown ?? 0) / TICK_RATE).toFixed(1)}s` : '';
+
+      modeBannerEl.innerHTML = `
+        <div class="boss-hud">
+          <div class="boss-hud-top">
+            <span class="boss-hud-title">
+              <span>★ ${escapeHtml(boss?.codename || boss?.name || 'APEX BOSS')}</span>
+              <span class="boss-phase-pill${phase >= 2 ? ' is-enraged' : ''}">${phase >= 2 ? '☢ PHASE 2 ENRAGE' : 'PHASE 1'}</span>
+            </span>
+            <span class="mono">${Math.ceil(hp)} / ${maxHp} HP${novaSec} • ♥ ${lives} RAIDER LIVES</span>
+          </div>
+          <div class="boss-hp-rail">
+            <div class="boss-hp-fill" style="width:${pct.toFixed(1)}%"></div>
+            <div class="boss-hp-midmark" title="Phase 2 Enrage Threshold (50% HP)"></div>
+          </div>
+        </div>
+      `;
+    } else if (snap.gameMode === 'ctf') {
+      const sc = ms.teamScores || { cyan: 0, crimson: 0 };
+      const cCore = ms.cores?.find((c) => c.teamId === 'cyan');
+      const rCore = ms.cores?.find((c) => c.teamId === 'crimson');
+      const cState = cCore ? String(cCore.state).toUpperCase() : 'HOME';
+      const rState = rCore ? String(rCore.state).toUpperCase() : 'HOME';
+      modeBannerEl.innerHTML = `
+        <div class="ctf-hud">
+          <span class="ctf-team-cyan">◈ CYAN: ${sc.cyan} <small>(CORE ${escapeHtml(cState)})</small></span>
+          <span class="ctf-score-center">FIRST TO ${ms.capturesToWin || 3}</span>
+          <span class="ctf-team-crimson"><small>(CORE ${escapeHtml(rState)})</small> CRIMSON: ${sc.crimson} ◈</span>
+        </div>
+      `;
+    } else if (snap.gameMode === 'koth' && ms.hill) {
+      const hill = ms.hill;
+      const owner = hill.ownerId ? snap.tanks.find((t) => t.id === hill.ownerId) : null;
+      const shiftSec = Math.max(0, ((hill.nextShiftTick || 450) - snap.tick) / TICK_RATE).toFixed(1);
+      let leader = null;
+      let topScore = -1;
+      for (const t of snap.tanks) {
+        const s = ms.scores?.[t.id] ?? t.score ?? 0;
+        if (s > topScore) {
+          topScore = s;
+          leader = t;
+        }
+      }
+      const statusTxt = hill.contested
+        ? '⚔ HILL CONTESTED'
+        : owner
+          ? `👑 ${owner.name.toUpperCase()} HOLDING`
+          : 'HILL OPEN';
+      modeBannerEl.innerHTML = `
+        <div class="koth-hud">
+          <span style="color:${escapeHtml(owner?.color || '#39FF14')}">${escapeHtml(statusTxt)}</span>
+          <span>LEADER: ${escapeHtml(leader?.name || '—')} (${Math.max(0, topScore)}/${ms.targetScore || 600})</span>
+          <span style="color:var(--neon-cyan)">SHIFT IN ${shiftSec}s</span>
+        </div>
+      `;
+    } else if (snap.gameMode === 'battle-royale') {
+      const phase = ms.stormPhase || 0;
+      const nextDrop = ms.supplyDrops?.[0];
+      const dropTxt = nextDrop
+        ? `◈ SUPPLY DROP IN ${(nextDrop.ticksLeft / TICK_RATE).toFixed(1)}s`
+        : 'KILL SIPHON +25 HP & FULL AMMO';
+      modeBannerEl.innerHTML = `
+        <div class="br-hud">
+          <span style="color:#FF6A00">◆ BATTLE ROYALE • ${phase === 0 ? 'PRE-STORM' : `STORM PHASE ${phase}/3`}</span>
+          <span style="color:#FFD700">${escapeHtml(dropTxt)}</span>
+        </div>
+      `;
+    }
+  }
+
+  // --- Archetype Tactical Scoreboard Cards ---
   function updateScoreboardDom() {
     const frame = session.getCurrentFrame();
     const snap = frame.snapshot;
     const overlays = frame.overlays || {};
+    const mode = snap.gameMode || 'ffa';
+    const ms = snap.modeState || {};
 
     const aliveCount = snap.tanks.filter((t) => t.alive).length;
-    scoreboardAlivePillEl.textContent = `${aliveCount}/${snap.tanks.length} ALIVE`;
+    scoreboardAlivePillEl.textContent =
+      mode === 'boss-raid'
+        ? `BOSS P${ms.bossPhase || 1} • ♥${ms.raiderLivesRemaining ?? 0}`
+        : `${aliveCount}/${snap.tanks.length} ALIVE`;
 
-    // Rank alive first (HP -> kills -> dmg), then eliminated (kills -> dmg)
+    // Mode-aware ranking
     const sorted = [...snap.tanks].sort((a, b) => {
+      if (mode === 'boss-raid') {
+        if (a.isBoss !== b.isBoss) return a.isBoss ? -1 : 1;
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        if (Math.abs(b.damageDealt - a.damageDealt) > 0.1) return b.damageDealt - a.damageDealt;
+        return b.kills - a.kills;
+      }
+      if (mode === 'koth') {
+        const sa = ms.scores?.[a.id] ?? a.score ?? 0;
+        const sb = ms.scores?.[b.id] ?? b.score ?? 0;
+        if (sb !== sa) return sb - sa;
+      }
+      if (mode === 'ctf') {
+        if ((b.captures || 0) !== (a.captures || 0)) return (b.captures || 0) - (a.captures || 0);
+        if (Boolean(b.carryingCore) !== Boolean(a.carryingCore)) return b.carryingCore ? 1 : -1;
+      }
       if (a.alive !== b.alive) return a.alive ? -1 : 1;
       if (a.alive && b.alive && Math.abs(b.hp - a.hp) > 0.1) return b.hp - a.hp;
       if (b.kills !== a.kills) return b.kills - a.kills;
@@ -588,28 +795,86 @@ function initApp() {
 
     scoreboardListEl.innerHTML = sorted
       .map((t, idx) => {
-        const hpPct = Math.max(0, Math.min(100, (t.hp / t.maxHp) * 100));
+        const hpPct = Math.max(0, Math.min(100, (t.hp / Math.max(1, t.maxHp)) * 100));
+        const shield = t.shield || 0;
+        const shieldPct = shield > 0 ? Math.min(100, (shield / Math.max(1, t.maxShield || 40)) * 100) : 0;
         const rayOn = enabledMindRays.has(t.id);
         const isSpot = spotlightTankId === t.id;
         const intent = t.alive ? overlays[t.id]?.intentLabel || t.paradigm : 'Eliminated';
+
+        const arch = ARCHETYPE_REGISTRY[t.strategyId] || STANDARD_ARCHETYPE;
+        const pal = t.archetypeId === 'standard' ? { primary: t.color, core: '#ffffff', accent: t.color } : arch.palette;
+        const weaponSpec = getWeaponSpec(t.weaponId);
+        const specialSpec = getSpecialSpec(t.specialId);
+
+        const hullSvg = renderArchetypeSvg(t.hullShape || arch.hullShape, pal, {
+          size: 26,
+          radius: t.radius || arch.radius,
+          isBoss: t.isBoss,
+        });
+
         const statusClass = !t.alive
           ? 'status-ko'
           : t.overchargeTicks > 0
             ? 'status-oc'
-            : 'status-alive';
+            : shield > 0
+              ? 'status-shield'
+              : 'status-alive';
         const statusLabel = !t.alive
           ? 'KO'
-          : t.overchargeTicks > 0
-            ? 'OVER'
+          : shield > 0
+            ? `${Math.ceil(t.hp)}+${Math.ceil(shield)}`
             : `${Math.ceil(t.hp)} HP`;
 
-        const ammoDots = Array.from({ length: t.maxAmmo }, (_, a) =>
-          `<span class="ammo-dot${a < t.ammo ? ' is-full' : ''}"></span>`
+        // Mode-specific badge pill
+        let modePill = `<span class="score-kills" title="Eliminations">${t.kills} KO</span>`;
+        if (mode === 'koth') {
+          const pts = ms.scores?.[t.id] ?? t.score ?? 0;
+          modePill = `<span class="score-mode-pill" title="Hill Points">${pts} PTS</span>`;
+        } else if (mode === 'ctf') {
+          const teamCls = t.teamId === 'crimson' ? ' is-crimson' : '';
+          const coreFlag = t.carryingCore ? ' ◈' : '';
+          modePill = `<span class="score-mode-pill${teamCls}" title="Team & Captures">${String(t.teamId || '').slice(0, 3).toUpperCase()} ${t.captures || 0}${coreFlag}</span>`;
+        } else if (mode === 'boss-raid') {
+          modePill = t.isBoss
+            ? `<span class="score-mode-pill is-boss">★ BOSS P${t.bossPhase || 1}</span>`
+            : `<span class="score-mode-pill">♥${t.lives ?? 0}</span>`;
+        }
+
+        // Compact ammo pips (cap 10)
+        const maxPips = Math.min(10, t.maxAmmo || 5);
+        const fullPips = Math.round((t.ammo / Math.max(1, t.maxAmmo || 5)) * maxPips);
+        const ammoDots = Array.from({ length: maxPips }, (_, a) =>
+          `<span class="ammo-dot${a < fullPips ? ' is-full' : ''}"></span>`
         ).join('');
+
+        // Special ability charge bar
+        let specialHtml = '';
+        if (specialSpec && t.specialMaxCooldown > 0) {
+          const rem = t.specialCooldown || 0;
+          const isRamActive = t.specialId === 'nitro-ram' && (t.ramTicks || 0) > 0;
+          const ready = rem <= 0 && t.alive;
+          const chargePct = isRamActive
+            ? 100
+            : Math.max(0, Math.min(100, (1 - rem / Math.max(1, t.specialMaxCooldown)) * 100));
+          const spLabel = isRamActive
+            ? 'RAM ACTIVE!'
+            : ready
+              ? `${specialSpec.shortLabel} RDY`
+              : `${specialSpec.shortLabel} ${(rem / TICK_RATE).toFixed(1)}s`;
+          specialHtml = `
+            <div class="special-row" title="${escapeHtml(specialSpec.name)}">
+              <span class="special-tag${isRamActive ? ' is-active' : ready ? ' is-ready' : ''}">${escapeHtml(spLabel)}</span>
+              <div class="special-track">
+                <div class="special-fill${ready ? ' is-ready' : ''}" style="width:${chargePct.toFixed(0)}%"></div>
+              </div>
+            </div>
+          `;
+        }
 
         return `
           <div
-            class="score-row${!t.alive ? ' is-ko' : ''}${isSpot ? ' is-spot' : ''}${selectedExplainerId === t.strategyId ? ' is-inspected' : ''}"
+            class="score-row${!t.alive ? ' is-ko' : ''}${t.isBoss ? ' is-boss' : ''}${isSpot ? ' is-spot' : ''}${selectedExplainerId === t.strategyId ? ' is-inspected' : ''}"
             style="--tank-color:${escapeHtml(t.color)}"
             data-score-tank="${escapeHtml(t.id)}"
             data-score-strategy="${escapeHtml(t.strategyId)}"
@@ -617,22 +882,36 @@ function initApp() {
             <div class="score-top">
               <div class="score-identity">
                 <span class="score-rank">#${idx + 1}</span>
-                <span class="chip-dot"></span>
-                <span class="score-name">${escapeHtml(t.name)}</span>
-                <span class="score-paradigm">${escapeHtml(t.paradigm)}</span>
+                <span class="score-hull">${hullSvg}</span>
+                <div class="score-name-col">
+                  <div class="score-name-line">
+                    <span class="score-name">${escapeHtml(t.name)}</span>
+                    <span class="score-weapon-badge">${escapeHtml(weaponSpec.badge || 'CANNON')}</span>
+                  </div>
+                  <span class="score-codename">${escapeHtml(t.codename || t.paradigm)}</span>
+                </div>
               </div>
               <div class="score-badges">
-                <span class="score-kills" title="Eliminations">${t.kills} KO</span>
+                ${modePill}
                 <span class="score-status ${statusClass}">${statusLabel}</span>
               </div>
             </div>
 
             <div class="score-bar-row">
-              <div class="hp-track">
-                <div class="hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
+              <div class="hp-shield-wrap">
+                <div class="hp-track">
+                  <div class="hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
+                </div>
+                ${
+                  shield > 0
+                    ? `<div class="shield-track"><div class="shield-fill" style="width:${shieldPct.toFixed(1)}%"></div></div>`
+                    : ''
+                }
               </div>
               <div class="ammo-strip" title="Ammo ${t.ammo}/${t.maxAmmo}">${ammoDots}</div>
             </div>
+
+            ${specialHtml}
 
             <div class="score-foot">
               <span class="score-intent" title="${escapeHtml(intent)}">${escapeHtml(intent)}</span>
@@ -650,7 +929,7 @@ function initApp() {
                   data-action="inspect-brain"
                   data-strategy-id="${escapeHtml(t.strategyId)}"
                   data-tank-id="${escapeHtml(t.id)}"
-                  title="How this brain thinks"
+                  title="How this brain & archetype work"
                 >?</button>
               </div>
             </div>
@@ -660,7 +939,53 @@ function initApp() {
       .join('');
   }
 
-  // --- "How This Brain Thinks" Explainer Panel ---
+  // --- Shared Overdrive Archetype Stat & Loadout Markup ---
+  function renderArchetypeDetailsMarkup(info) {
+    const hpPct = Math.min(100, Math.round((info.stats.hp / 160) * 100));
+    const spdPct = Math.min(100, Math.round((info.stats.speed / 200) * 100));
+
+    return `
+      <div class="stat-bars-grid">
+        <div class="stat-bar-item">
+          <div class="stat-bar-head"><span>HULL SIZE</span><strong>r=${info.radius}px</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.sizePct}%"></div></div>
+        </div>
+        <div class="stat-bar-item">
+          <div class="stat-bar-head"><span>ARMOR HP</span><strong>${info.stats.hp}</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${hpPct}%"></div></div>
+        </div>
+        <div class="stat-bar-item">
+          <div class="stat-bar-head"><span>TOP SPEED</span><strong>${info.stats.speed}</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${spdPct}%"></div></div>
+        </div>
+        <div class="stat-bar-item">
+          <div class="stat-bar-head"><span>BURST</span><strong>${info.stats.burstPct}%</strong></div>
+          <div class="stat-bar-rail"><div class="stat-bar-fill" style="width:${info.stats.burstPct}%"></div></div>
+        </div>
+      </div>
+
+      <div class="loadout-grid">
+        <div class="loadout-box">
+          <div class="loadout-kicker">
+            <span>WEAPON</span>
+            <span>${escapeHtml(info.weapon.badge)}</span>
+          </div>
+          <div class="loadout-title">${escapeHtml(info.weapon.name)}</div>
+          <p class="loadout-desc">${escapeHtml(info.weapon.desc)}</p>
+        </div>
+        <div class="loadout-box">
+          <div class="loadout-kicker">
+            <span>SPECIAL</span>
+            <span>${info.special.cooldownSec > 0 ? `CD ${info.special.cooldownSec}s` : 'NONE'}</span>
+          </div>
+          <div class="loadout-title">${escapeHtml(info.special.name)}</div>
+          <p class="loadout-desc">${escapeHtml(info.special.desc)}</p>
+        </div>
+      </div>
+    `;
+  }
+
+  // --- "How This Brain Thinks" Sidebar Panel ---
   function renderExplainerPanel() {
     const snap = session.getCurrentFrame().snapshot;
     /** @type {Map<string, any>} */
@@ -688,16 +1013,25 @@ function initApp() {
 
     const tankMeta = uniqueStrats.get(selectedExplainerId);
     const info = getBrainExplainer(selectedExplainerId, tankMeta);
+    const arch = ARCHETYPE_REGISTRY[info.id] || STANDARD_ARCHETYPE;
+    const svg = renderArchetypeSvg(info.hullShape, arch.palette, { size: 42, radius: info.radius });
 
     explainerBodyEl.innerHTML = `
       <div class="exp-header" style="--brain-color:${escapeHtml(info.color)}">
-        <div>
-          <div class="exp-title-row">
-            <span class="exp-badge">${escapeHtml(info.badge)}</span>
-            <h4 class="exp-name">${escapeHtml(info.name)}</h4>
-            <span class="exp-paradigm">${escapeHtml(info.paradigm)}</span>
+        <div class="exp-hero-left">
+          <div class="exp-silhouette-box">
+            ${svg}
+            <span class="exp-radius-chip">r${info.radius}</span>
           </div>
-          <code class="exp-formula">${escapeHtml(info.formula)}</code>
+          <div>
+            <div class="exp-title-row">
+              <span class="exp-badge">${escapeHtml(info.badge)}</span>
+              <h4 class="exp-name">${escapeHtml(info.name)}</h4>
+              <span class="exp-codename">${escapeHtml(info.codename)}</span>
+            </div>
+            <div class="exp-paradigm">${escapeHtml(info.paradigm)}</div>
+            <code class="exp-formula">${escapeHtml(info.formula)}</code>
+          </div>
         </div>
         <button
           type="button"
@@ -707,10 +1041,14 @@ function initApp() {
         >Spotlight Ray</button>
       </div>
 
+      <div style="--brain-color:${escapeHtml(info.color)}">
+        ${renderArchetypeDetailsMarkup(info)}
+      </div>
+
       <p class="exp-summary">${escapeHtml(info.summary)}</p>
 
       <div class="exp-legend">
-        <div class="exp-subhead">Mind-Ray Visual Key</div>
+        <div class="exp-subhead">Weaponized Mind-Ray Key</div>
         ${info.mindRayLegend
           .map(
             (item) => `
@@ -725,11 +1063,11 @@ function initApp() {
 
       <div class="exp-tradeoffs">
         <div class="tradeoff-box is-pro">
-          <span class="tradeoff-label">Strength</span>
+          <span class="tradeoff-label">Counterplay Strength</span>
           <p>${escapeHtml(info.strength)}</p>
         </div>
         <div class="tradeoff-box is-con">
-          <span class="tradeoff-label">Blind Spot</span>
+          <span class="tradeoff-label">Vulnerable To</span>
           <p>${escapeHtml(info.blindSpot)}</p>
         </div>
       </div>
@@ -740,18 +1078,28 @@ function initApp() {
     `;
   }
 
-  // --- Full Brain Lab Tab ---
+  // --- Full Overdrive Brain Lab Tab ---
   function renderBrainLab() {
     brainLabGridEl.innerHTML = strategies
       .map((m) => {
         const info = getBrainExplainer(m.id, m);
+        const arch = ARCHETYPE_REGISTRY[m.id] || STANDARD_ARCHETYPE;
+        const svg = renderArchetypeSvg(info.hullShape, arch.palette, { size: 46, radius: info.radius });
+
         return `
           <article class="brain-card" style="--brain-color:${escapeHtml(info.color)}">
             <div class="brain-card-head">
-              <div class="exp-title-row">
-                <span class="exp-badge">${escapeHtml(info.badge)}</span>
+              <div class="exp-hero-left">
+                <div class="exp-silhouette-box">
+                  ${svg}
+                  <span class="exp-radius-chip">r${info.radius}</span>
+                </div>
                 <div>
-                  <h3>${escapeHtml(info.name)}</h3>
+                  <div class="exp-title-row">
+                    <span class="exp-badge">${escapeHtml(info.badge)}</span>
+                    <h3>${escapeHtml(info.name)}</h3>
+                    <span class="exp-codename">${escapeHtml(info.codename)}</span>
+                  </div>
                   <div class="brain-card-paradigm">${escapeHtml(info.paradigm)}</div>
                 </div>
               </div>
@@ -759,9 +1107,10 @@ function initApp() {
                 type="button"
                 class="btn btn-accent btn-sm"
                 data-lab-spotlight="${escapeHtml(info.id)}"
-              >Spotlight in Arena ▶</button>
+              >Spotlight ▶</button>
             </div>
             <code class="exp-formula">${escapeHtml(info.formula)}</code>
+            ${renderArchetypeDetailsMarkup(info)}
             <p class="exp-summary">${escapeHtml(info.summary)}</p>
             <div class="exp-legend">
               <div class="exp-subhead">What You See in Mind-Ray</div>
@@ -782,7 +1131,7 @@ function initApp() {
                 <p>${escapeHtml(info.strength)}</p>
               </div>
               <div class="tradeoff-box is-con">
-                <span class="tradeoff-label">Classic Blind Spot</span>
+                <span class="tradeoff-label">Natural Counter</span>
                 <p>${escapeHtml(info.blindSpot)}</p>
               </div>
             </div>
@@ -799,19 +1148,43 @@ function initApp() {
   function updateHudForCurrentFrame(force = false) {
     const viewTick = session.getViewTick();
     if (!force && viewTick === lastRenderedTick) return;
+
+    // Throttle high-frequency DOM redraws to ~15Hz on desktop / 10Hz on mobile while playing fast
+    const nowMs = performance.now();
+    const minIntervalMs = speed >= 4 ? 110 : 65;
+    if (!force && playing && !session.isAtEnd() && nowMs - lastHudDomPaintMs < minIntervalMs) {
+      return;
+    }
+    lastHudDomPaintMs = nowMs;
     lastRenderedTick = viewTick;
 
     const frame = session.getCurrentFrame();
     const snap = frame.snapshot;
     const maxTicks = session.getMaxTicks();
     const recordedMax = session.getMaxRecordedTick();
+    const modeMeta = getGameMode(snap.gameMode).meta;
+    const modeCol = MODE_COLORS[snap.gameMode] || '#00F5FF';
 
     const aliveCount = snap.tanks.filter((t) => t.alive).length;
+    statusModeEl.textContent = modeMeta.shortLabel;
+    statusModeEl.style.setProperty('--mode-badge-color', modeCol);
     statusMapEl.textContent = `${snap.mapName} • ${snap.seed}`;
     statusClockEl.textContent = `${formatTickTime(viewTick)} / ${formatTickTime(maxTicks)} (T${viewTick})`;
     statusAliveEl.textContent = `${aliveCount}/${snap.tanks.length} ALIVE`;
     statusHashEl.textContent = `#${snap.stateHash.slice(0, 10)}`;
     statusHashEl.title = `Deterministic State Hash: ${snap.stateHash}`;
+
+    // Active mutator micro-pills
+    const muts = snap.activeMutators || [];
+    statusMutatorsEl.innerHTML = muts
+      .map((id) => {
+        const meta = MUTATOR_REGISTRY[id];
+        if (!meta) return '';
+        return `<span class="mut-micro" style="--mut-color:${escapeHtml(meta.color)}" title="${escapeHtml(meta.name)}">${escapeHtml(meta.shortLabel)}</span>`;
+      })
+      .join('');
+
+    updateModeBannerDom(snap);
 
     // Scrubber bar visuals
     const sliderMax = session.isMatchFinished() ? Math.max(1, recordedMax) : maxTicks;
@@ -820,14 +1193,18 @@ function initApp() {
 
     const playedPct = Math.min(100, (viewTick / sliderMax) * 100);
     const bufferedPct = Math.min(100, (recordedMax / sliderMax) * 100);
-    const stormPct = Math.min(100, (session.getStormStartTick() / sliderMax) * 100);
+    const stormStart = session.getStormStartTick();
 
     timelineFillEl.style.width = `${playedPct.toFixed(2)}%`;
     timelineBufferedEl.style.width = `${bufferedPct.toFixed(2)}%`;
-    timelineStormMarkEl.style.left = `${stormPct.toFixed(2)}%`;
+    if (Number.isFinite(stormStart) && stormStart < sliderMax) {
+      timelineStormMarkEl.hidden = false;
+      timelineStormMarkEl.style.left = `${Math.min(100, (stormStart / sliderMax) * 100).toFixed(2)}%`;
+    } else {
+      timelineStormMarkEl.hidden = true;
+    }
     timelineTimeEl.textContent = `${formatTickTime(viewTick)} / ${formatTickTime(sliderMax)}`;
 
-    // Keep Mind-Ray chip alive/KO state subtle and fresh
     const chips = mindRayTogglesEl.querySelectorAll('[data-mr-tank]');
     for (const chip of chips) {
       const id = chip.getAttribute('data-mr-tank');
@@ -840,7 +1217,6 @@ function initApp() {
     updateScoreboardDom();
   }
 
-  // --- Timeline Seek Helper ---
   function jumpToTick(targetTick, pausePlayback = true) {
     if (pausePlayback) {
       playing = false;
@@ -855,10 +1231,11 @@ function initApp() {
   // --- Tournament UI Rendering ---
   function getStrategyDisplay(id) {
     const m = getStrategy(id)?.manifest;
+    const arch = ARCHETYPE_REGISTRY[id];
     return {
       name: m?.name || id,
-      color: m?.color || '#38bdf8',
-      paradigm: m?.paradigm || 'Custom',
+      color: arch?.palette?.primary || m?.color || '#00F5FF',
+      paradigm: arch?.codename || m?.paradigm || 'Custom',
     };
   }
 
@@ -871,44 +1248,41 @@ function initApp() {
     const pct = state.total > 0 ? Math.round((state.completed / state.total) * 100) : 0;
     tourneyProgressFillEl.style.width = `${pct}%`;
 
-    const statusWord = state.cancelled
-      ? 'Stopped'
-      : state.done
-        ? 'Complete'
-        : 'Simulating...';
+    const statusWord = state.cancelled ? 'Stopped' : state.done ? 'Complete' : 'Simulating...';
     tourneyStatusTextEl.textContent = `${statusWord} — ${state.completed} / ${state.total} matches (${pct}%)`;
 
     const eloConserved = Math.abs(state.eloSum - state.expectedEloSum) < 0.05;
+    const modeLabel = getGameMode(state.gameMode).meta.shortLabel;
+    const mutLabel = state.mutators?.length ? state.mutators.join(',') : 'Overdrive';
     tourneyMetaPillsEl.innerHTML = `
-      <span class="meta-pill">${state.format === 'ffa' ? 'FFA Circuit' : '1v1 Round-Robin'}</span>
+      <span class="meta-pill">${state.format === 'ffa' ? `${modeLabel} Circuit` : '1v1 Round-Robin'}</span>
+      <span class="meta-pill">${escapeHtml(mutLabel)}</span>
       <span class="meta-pill">${state.totalTicksSimulated.toLocaleString()} ticks</span>
       <span class="meta-pill ${eloConserved ? 'is-ok' : ''}">Elo Σ ${state.eloSum.toFixed(1)} / ${state.expectedEloSum.toFixed(0)} ${eloConserved ? '✓' : ''}</span>
       <span class="meta-pill mono">Hash ${escapeHtml(state.summaryHash.slice(0, 10))}</span>
     `;
 
-    // Highlights
     const leader = state.leaderboard[0];
     const upset = state.biggestUpset;
     const fast = state.fastestKillMatch;
-
     const upsetWinner = upset?.winnerId ? getStrategyDisplay(upset.winnerId) : null;
     const fastWinner = fast?.winnerId ? getStrategyDisplay(fast.winnerId) : null;
 
     tourneyHighlightsEl.innerHTML = `
-      <div class="highlight-card" style="--hl-color:${escapeHtml(leader?.color || '#38bdf8')}">
+      <div class="highlight-card" style="--hl-color:${escapeHtml(leader?.color || '#00F5FF')}">
         <div class="hl-kicker">Current Leader</div>
         <div class="hl-value">${leader ? escapeHtml(leader.name) : '—'}</div>
         <div class="hl-sub">${leader ? `${leader.elo.toFixed(1)} Elo • ${leader.wins}W (${(leader.winRate * 100).toFixed(0)}%)` : 'Run a tournament'}</div>
       </div>
 
-      <div class="highlight-card" style="--hl-color:#ec4899">
+      <div class="highlight-card" style="--hl-color:#FF0099">
         <div class="hl-kicker">Biggest Upset</div>
         <div class="hl-value">${upsetWinner ? escapeHtml(upsetWinner.name) : '—'}</div>
         <div class="hl-sub">${upset ? `${escapeHtml(upset.mapName)} • ${escapeHtml(upset.seed)} • Upset ${(upset.upsetScore * 100).toFixed(0)}%` : 'Awaiting matches'}</div>
         ${upset ? `<button type="button" class="btn btn-accent btn-sm hl-btn" data-replay-match-idx="${upset.index}">Watch Upset ▶</button>` : ''}
       </div>
 
-      <div class="highlight-card" style="--hl-color:#fbbf24">
+      <div class="highlight-card" style="--hl-color:#FFD700">
         <div class="hl-kicker">Fastest First Blood</div>
         <div class="hl-value">${fast ? formatTickTime(fast.fastestKillTick) : '—'}</div>
         <div class="hl-sub">${fast ? `${escapeHtml(fast.mapName)} • Won by ${escapeHtml(fastWinner?.name || 'Draw')}` : 'Awaiting matches'}</div>
@@ -916,15 +1290,12 @@ function initApp() {
       </div>
     `;
 
-    // Elo Leaderboard Table
     tourneyLeaderboardBodyEl.innerHTML = state.leaderboard
       .map((r) => {
         const delta = r.elo - 1200;
         const deltaStr = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}`;
         const record =
-          state.format === 'duel'
-            ? `${r.wins}-${r.draws}-${r.losses}`
-            : `${r.wins}-${r.losses}`;
+          state.format === 'duel' ? `${r.wins}-${r.draws}-${r.losses}` : `${r.wins}-${r.losses}`;
         return `
           <tr>
             <td class="mono">#${r.position}</td>
@@ -933,7 +1304,7 @@ function initApp() {
                 <span class="chip-dot" style="background:${escapeHtml(r.color)};box-shadow:0 0 8px ${escapeHtml(r.color)}"></span>
                 <div>
                   <div class="lb-name">${escapeHtml(r.name)}</div>
-                  <div class="lb-paradigm">${escapeHtml(r.paradigm)}</div>
+                  <div class="lb-paradigm">${escapeHtml(r.codename || r.paradigm)}</div>
                 </div>
               </div>
             </td>
@@ -953,7 +1324,6 @@ function initApp() {
       })
       .join('');
 
-    // Pairwise Matrix (1v1 mode only)
     if (state.format === 'duel' && state.matrix) {
       tourneyMatrixWrapEl.hidden = false;
       const cols = state.entrants;
@@ -976,9 +1346,9 @@ function initApp() {
                 cell.total === 0
                   ? 'rgba(15, 23, 42, 0.5)'
                   : wr > 0.55
-                    ? `rgba(16, 185, 129, ${(0.15 + (wr - 0.5) * 0.8).toFixed(2)})`
+                    ? `rgba(57, 255, 20, ${(0.14 + (wr - 0.5) * 0.65).toFixed(2)})`
                     : wr < 0.45
-                      ? `rgba(239, 68, 68, ${(0.15 + (0.5 - wr) * 0.8).toFixed(2)})`
+                      ? `rgba(255, 23, 68, ${(0.14 + (0.5 - wr) * 0.65).toFixed(2)})`
                       : 'rgba(148, 163, 184, 0.14)';
               const txt = cell.draws > 0 ? `${cell.wins}-${cell.draws}-${cell.losses}` : `${cell.wins}-${cell.losses}`;
               const idxAttr =
@@ -997,14 +1367,13 @@ function initApp() {
       tourneyMatrixWrapEl.hidden = true;
     }
 
-    // Match list (newest first while streaming, full clickable list when done)
     const displayMatches = [...state.matches].reverse();
     tourneyMatchesBodyEl.innerHTML = displayMatches
       .map((m) => {
         const winDisp = m.winnerId ? getStrategyDisplay(m.winnerId) : null;
         const label = m.duel
           ? `${getStrategyDisplay(m.duel[0]).name} vs ${getStrategyDisplay(m.duel[1]).name}`
-          : `${m.placements ? m.placements.length : state.entrants.length}-Bot FFA`;
+          : `${m.placements ? m.placements.length : state.entrants.length}-Bot ${getGameMode(m.gameMode).meta.shortLabel}`;
         return `
           <tr>
             <td class="mono">#${m.index + 1}</td>
@@ -1047,8 +1416,14 @@ function initApp() {
     }
 
     const format = tourneyFormatEl.value === 'duel' ? 'duel' : 'ffa';
-    const seeds = Math.max(1, Math.min(format === 'ffa' ? 80 : 4, Number(tourneySeedsEl.value) || (format === 'ffa' ? 16 : 1)));
-    const seedPrefix = tourneyPrefixEl.value.trim() || (format === 'ffa' ? 'mindfield-ffa' : 'mindfield-duel');
+    const gameMode = format === 'duel' ? 'ffa' : tourneyModeEl.value || 'ffa';
+    const mutVal = tourneyMutatorsEl.value;
+    const mutators = mutVal ? [mutVal] : [];
+    const seeds = Math.max(
+      1,
+      Math.min(format === 'ffa' ? 80 : 4, Number(tourneySeedsEl.value) || (format === 'ffa' ? 12 : 1))
+    );
+    const seedPrefix = tourneyPrefixEl.value.trim() || `overdrive-${gameMode}`;
     const selectedMap = tourneyMapEl.value;
     const maps = selectedMap === 'all' ? undefined : [selectedMap];
 
@@ -1057,6 +1432,9 @@ function initApp() {
 
     activeTourneyHandle = startChunkedTournament({
       format,
+      gameMode,
+      mutators,
+      parityMode: mutVal === 'parity-classic',
       entrants: checked,
       seeds,
       seedPrefix,
@@ -1084,7 +1462,6 @@ function initApp() {
 
   // --- Wire Up Events ---
   function bindEvents() {
-    // Tab switching
     for (const btn of tabButtons) {
       btn.addEventListener('click', () => {
         const target = btn.getAttribute('data-tab-target');
@@ -1092,10 +1469,72 @@ function initApp() {
       });
     }
 
-    // Header match controls
     settingsToggleBtn?.addEventListener('click', () => {
       const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
       setSettingsOpen(!isOpen);
+    });
+
+    mutatorsQuickBtn?.addEventListener('click', () => {
+      const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
+      setSettingsOpen(!isOpen);
+    });
+
+    // Mode Strip 1-tap switching
+    modePillsEl.addEventListener('click', (e) => {
+      const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-mode-id]');
+      if (!btn) return;
+      const modeId = btn.getAttribute('data-mode-id');
+      if (!modeId || modeId === selectedMode) return;
+      selectedMode = modeId;
+      // Pick an iconic default arena for Boss Raid if user hasn't explicitly customized
+      renderModeAndMutatorControls();
+      loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+      showToast(`Switched to ${getGameMode(modeId).meta.name}`);
+    });
+
+    bossSelectEl.addEventListener('change', () => {
+      selectedBoss = bossSelectEl.value;
+      loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+    });
+
+    // Deterministic Chaos Roll
+    chaosRollBtn.addEventListener('click', () => {
+      let seed = seedInput.value.trim() || 'overdrive-42';
+      let rolled = resolveActiveMutators(seed, [], { chaosRoll: true });
+      const prevKey = Array.from(selectedMutators).sort().join(',');
+      if (rolled.join(',') === prevKey) {
+        seed = generateRandomSeed();
+        seedInput.value = seed;
+        rolled = resolveActiveMutators(seed, [], { chaosRoll: true });
+      }
+      selectedMutators = new Set(rolled);
+      renderModeAndMutatorControls();
+      loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+      const labels = rolled.map((id) => MUTATOR_REGISTRY[id]?.shortLabel || id).join(' + ');
+      showToast(`🎲 Chaos Roll: ${labels}`);
+    });
+
+    // Mutator Chips toggle
+    mutatorChipsEl.addEventListener('click', (e) => {
+      const chip = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-mut-id]');
+      if (!chip) return;
+      const id = chip.getAttribute('data-mut-id');
+      if (!id) return;
+      if (selectedMutators.has(id)) {
+        selectedMutators.delete(id);
+      } else {
+        selectedMutators.add(id);
+      }
+      renderModeAndMutatorControls();
+      loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+    });
+
+    mutatorsClearBtn.addEventListener('click', () => {
+      if (selectedMutators.size === 0) return;
+      selectedMutators.clear();
+      renderModeAndMutatorControls();
+      loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+      showToast('Mutators cleared — standard Overdrive rules');
     });
 
     randomSeedBtn.addEventListener('click', () => {
@@ -1127,8 +1566,7 @@ function initApp() {
     // Roster Popover
     rosterToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const willOpen = rosterPopover.hidden;
-      rosterPopover.hidden = !willOpen;
+      rosterPopover.hidden = !rosterPopover.hidden;
     });
 
     document.addEventListener('click', (e) => {
@@ -1161,7 +1599,7 @@ function initApp() {
       loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
     });
 
-    // Copy Replay Link (URL hash)
+    // Copy Replay Link (encodes seed, map, mode, mutators, boss, parity, roster)
     copyLinkBtn.addEventListener('click', async () => {
       const replayCfg = session.getReplayConfig();
       syncUrlHash(replayCfg);
@@ -1169,12 +1607,11 @@ function initApp() {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(url);
-          showToast('Replay link copied to clipboard!');
+          showToast('Replay link copied (mode + mutators + seed encoded)!');
         } else {
           throw new Error('Clipboard unavailable');
         }
       } catch {
-        // Fallback select-copy
         const temp = document.createElement('textarea');
         temp.value = url;
         temp.style.position = 'fixed';
@@ -1191,18 +1628,25 @@ function initApp() {
       }
     });
 
-    // Hash change (user pastes or edits replay hash in browser address bar)
     window.addEventListener('hashchange', () => {
       if (suppressHashListener) return;
       if (hasReplayParams(window.location.hash)) {
         const decoded = decodeReplayHash(window.location.hash);
         switchTab('arena');
-        loadMatch(decoded, { autoPlay: true, syncHash: false });
+        loadMatch(
+          {
+            ...decoded,
+            gameMode: decoded.gameMode || 'ffa',
+            mutators: decoded.mutators || [],
+            entrants: decoded.entrants || Array.from(BUILTIN_STRATEGY_IDS),
+          },
+          { autoPlay: true, syncHash: false }
+        );
         showToast(`Loaded replay: ${decoded.seed}`);
       }
     });
 
-    // Mind-Ray bar actions
+    // Mind-Ray bar
     mrAllBtn.addEventListener('click', () => {
       const snap = session.getCurrentFrame().snapshot;
       enabledMindRays = new Set(snap.tanks.map((t) => t.id));
@@ -1237,7 +1681,7 @@ function initApp() {
       if (tankId) toggleBrainMindRay(tankId, true);
     });
 
-    // Playback transport
+    // Playback transport + Kill-Cam toggle
     playPauseBtn.addEventListener('click', () => {
       if (session.isAtEnd()) {
         jumpToTick(0, false);
@@ -1262,7 +1706,7 @@ function initApp() {
       updatePlayPauseButton();
       const entered = session.stepForward(1);
       for (const f of entered) {
-        renderer.ingestEvents(f.events, f.snapshot);
+        renderer.ingestEvents(f.events, f.snapshot, { allowKillCam: false });
       }
       updateHudForCurrentFrame(true);
     });
@@ -1282,6 +1726,13 @@ function initApp() {
       showToast(`Full match cached (${formatTickTime(session.getMaxRecordedTick())}) — scrub freely!`);
     });
 
+    killcamBtn.addEventListener('click', () => {
+      killCamEnabled = !killCamEnabled;
+      renderer.setKillCamEnabled(killCamEnabled);
+      killcamBtn.textContent = killCamEnabled ? '🎬 Kill-Cam: ON' : '🎬 Kill-Cam: OFF';
+      killcamBtn.classList.toggle('is-active', killCamEnabled);
+    });
+
     speedGroupEl.addEventListener('click', (e) => {
       const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-speed]');
       if (!btn) return;
@@ -1294,7 +1745,6 @@ function initApp() {
       }
     });
 
-    // Timeline slider scrubbing
     timelineSlider.addEventListener('input', () => {
       const target = Number(timelineSlider.value);
       if (Number.isFinite(target)) {
@@ -1313,7 +1763,6 @@ function initApp() {
       }
     });
 
-    // Commentary jump-to-tick
     commentaryFeedEl.addEventListener('click', (e) => {
       const row = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-jump-tick]');
       if (!row) return;
@@ -1323,7 +1772,7 @@ function initApp() {
       }
     });
 
-    // Canvas hover (mouse only so touch taps don't stick) & click/tap-to-spotlight
+    // Canvas hover & tap-to-spotlight
     canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       const snap = session.getCurrentFrame().snapshot;
@@ -1372,7 +1821,6 @@ function initApp() {
       }
     });
 
-    // Explainer tabs & spotlight button
     explainerTabsEl.addEventListener('click', (e) => {
       const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-exp-strat]');
       if (!btn) return;
@@ -1394,7 +1842,6 @@ function initApp() {
       if (tank) toggleBrainMindRay(tank.id, true);
     });
 
-    // Brain Lab Spotlight launcher
     brainLabGridEl.addEventListener('click', (e) => {
       const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-lab-spotlight]');
       if (!btn) return;
@@ -1423,13 +1870,20 @@ function initApp() {
     // Tournament controls
     tourneyFormatEl.addEventListener('change', () => {
       const isDuel = tourneyFormatEl.value === 'duel';
+      tourneyModeEl.disabled = isDuel;
       tourneySeedsLabelEl.textContent = isDuel ? 'Seeds / Pair' : 'Seeds';
-      tourneySeedsEl.value = isDuel ? '1' : '16';
+      tourneySeedsEl.value = isDuel ? '1' : '12';
       tourneySeedsEl.max = isDuel ? '4' : '80';
-      if (tourneyPrefixEl.value === 'mindfield-ffa' && isDuel) {
-        tourneyPrefixEl.value = 'mindfield-duel';
-      } else if (tourneyPrefixEl.value === 'mindfield-duel' && !isDuel) {
-        tourneyPrefixEl.value = 'mindfield-ffa';
+      if (isDuel) {
+        tourneyPrefixEl.value = 'overdrive-duel';
+      } else {
+        tourneyPrefixEl.value = `overdrive-${tourneyModeEl.value || 'ffa'}`;
+      }
+    });
+
+    tourneyModeEl.addEventListener('change', () => {
+      if (tourneyFormatEl.value !== 'duel') {
+        tourneyPrefixEl.value = `overdrive-${tourneyModeEl.value || 'ffa'}`;
       }
     });
 
@@ -1444,7 +1898,6 @@ function initApp() {
       }
     });
 
-    // Click-to-replay delegation across tournament highlights, matrix, and match table
     const tourneyPanel = document.querySelector('[data-tab-panel="tournament"]');
     tourneyPanel?.addEventListener('click', (e) => {
       const el = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-replay-match-idx]');
@@ -1455,7 +1908,7 @@ function initApp() {
       }
     });
 
-    // Keyboard shortcuts (when not typing in an input)
+    // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       const tag = /** @type {HTMLElement | null} */ (e.target)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -1483,7 +1936,7 @@ function initApp() {
     });
   }
 
-  // --- Main Fixed-Timestep Render Loop (30 ticks/s base * speed) ---
+  // --- Main Fixed-Timestep Render Loop (30 Hz sim, render-only Kill-Cam pacing) ---
   let lastFrameTime = performance.now();
   let accumulator = 0;
 
@@ -1493,14 +1946,17 @@ function initApp() {
 
     if (activeTab === 'arena' && session) {
       if (playing && !session.isAtEnd()) {
-        accumulator += dtSec * speed;
-        // Cap steps per animation frame so 8x never stalls the browser
+        // Presentation-only Kill-Cam slow-mo scales accumulator wall-clock pacing only —
+        // sim.step() NEVER changes fixed DT = 1/30!
+        const timeScale = speed < 4 ? renderer.getTimeScale() : 1.0;
+        accumulator += dtSec * speed * timeScale;
+
         let stepsThisFrame = 0;
         const maxStepsPerFrame = Math.max(2, Math.ceil(speed * 2));
         while (accumulator >= DT && stepsThisFrame < maxStepsPerFrame && !session.isAtEnd()) {
           const entered = session.stepForward(1);
           for (const f of entered) {
-            renderer.ingestEvents(f.events, f.snapshot);
+            renderer.ingestEvents(f.events, f.snapshot, { allowKillCam: speed < 4 });
           }
           accumulator -= DT;
           stepsThisFrame++;
@@ -1510,6 +1966,7 @@ function initApp() {
         if (session.isAtEnd()) {
           playing = false;
           updatePlayPauseButton();
+          updateHudForCurrentFrame(true);
         }
       } else {
         accumulator = 0;
@@ -1531,23 +1988,40 @@ function initApp() {
     requestAnimationFrame(rafLoop);
   }
 
-  // --- Initialize & Auto-Start Match ---
+  // --- Initialize & Auto-Start Wild Showcase Match (or Exact URL Replay) ---
   initControls();
   bindEvents();
 
-  let initialConfig = {
-    seed: 'mindfield-42',
-    mapId: 'crossfire-pillars',
-    entrants: Array.from(BUILTIN_STRATEGY_IDS),
-  };
+  let initialConfig;
   let fromUrl = false;
 
   if (hasReplayParams(window.location.hash)) {
-    initialConfig = { ...initialConfig, ...decodeReplayHash(window.location.hash) };
+    const decoded = decodeReplayHash(window.location.hash);
+    initialConfig = {
+      ...decoded,
+      gameMode: decoded.gameMode || 'ffa',
+      mutators: decoded.mutators || [],
+      entrants: decoded.entrants || Array.from(BUILTIN_STRATEGY_IDS),
+    };
     fromUrl = true;
   } else if (hasReplayParams(window.location.search)) {
-    initialConfig = { ...initialConfig, ...decodeReplayHash(window.location.search) };
+    const decoded = decodeReplayHash(window.location.search);
+    initialConfig = {
+      ...decoded,
+      gameMode: decoded.gameMode || 'ffa',
+      mutators: decoded.mutators || [],
+      entrants: decoded.entrants || Array.from(BUILTIN_STRATEGY_IDS),
+    };
     fromUrl = true;
+  } else {
+    // Dramatic default showcase: Battle Royale on Reactor Foundry (Lava + Turbo Conveyors) + Orbital Meteors!
+    initialConfig = {
+      seed: 'overdrive-42',
+      mapId: 'reactor-foundry',
+      gameMode: 'battle-royale',
+      mutators: ['meteor-shower'],
+      entrants: Array.from(BUILTIN_STRATEGY_IDS),
+    };
   }
 
   loadMatch(initialConfig, { autoPlay: true, syncHash: true });

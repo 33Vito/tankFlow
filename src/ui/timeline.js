@@ -2,10 +2,12 @@
  * Deterministic match playback session with instant frame cache & timeline scrubbing.
  * Strictly separates simulation execution from rendering: consumers only read
  * immutable tick snapshots, MindRay overlays, and event logs.
+ * Supports all Round 2 Overdrive modes, mutators, Boss Raid selection, and Classic Parity.
  */
 
-import { DEFAULT_MAX_TICKS, DEFAULT_STORM_START_TICK } from '../core/constants.js';
 import { createSimulation } from '../core/engine.js';
+import { getGameMode } from '../core/modes.js';
+import { computeMutatorModifiers, resolveActiveMutators } from '../core/mutators.js';
 import { BUILTIN_STRATEGY_IDS } from '../strategies/index.js';
 
 /**
@@ -22,6 +24,11 @@ import { BUILTIN_STRATEGY_IDS } from '../strategies/index.js';
  * @param {{
  *   seed?: string | number,
  *   mapId?: string,
+ *   gameMode?: string,
+ *   mutators?: readonly string[] | string,
+ *   bossStrategy?: string | null,
+ *   parityMode?: boolean,
+ *   chaosRoll?: boolean,
  *   entrants?: readonly string[],
  *   fogRadius?: number,
  *   maxTicks?: number,
@@ -36,19 +43,37 @@ export function createMatchSession(rawConfig = {}) {
       ? Array.from(rawConfig.entrants)
       : Array.from(BUILTIN_STRATEGY_IDS);
 
+  const seed = String(rawConfig.seed ?? 'overdrive-42');
+  const modeHandler = getGameMode(rawConfig.gameMode);
+  const resolvedMutators = resolveActiveMutators(seed, rawConfig.mutators, {
+    parityMode: rawConfig.parityMode,
+    chaosRoll: rawConfig.chaosRoll,
+  });
+  const mutMods = computeMutatorModifiers(resolvedMutators);
+
   const config = {
-    seed: String(rawConfig.seed ?? 'mindfield-42'),
+    seed,
     mapId: rawConfig.mapId || 'open-yard',
+    gameMode: modeHandler.meta.id,
+    mutators: resolvedMutators.length > 0 ? resolvedMutators : undefined,
+    bossStrategy: rawConfig.bossStrategy || undefined,
+    parityMode: rawConfig.parityMode === true ? true : undefined,
     entrants,
     fogRadius: rawConfig.fogRadius,
-    maxTicks: rawConfig.maxTicks ?? DEFAULT_MAX_TICKS,
-    stormStartTick: rawConfig.stormStartTick ?? DEFAULT_STORM_START_TICK,
+    maxTicks: rawConfig.maxTicks,
+    stormStartTick: rawConfig.stormStartTick,
     spawnRotation: rawConfig.spawnRotation ?? 0,
     enablePickups: rawConfig.enablePickups !== false,
     collectDebug: true,
   };
 
   const sim = createSimulation(config);
+  const initialRes = sim.getResult();
+  const resolvedMaxTicks = initialRes.maxTicks;
+  const resolvedStormStartTick =
+    rawConfig.stormStartTick !== undefined
+      ? Math.max(0, Math.trunc(rawConfig.stormStartTick))
+      : modeHandler.getDefaultStormStartTick(resolvedMaxTicks, mutMods.parityClassic);
 
   /** @type {RecordedFrame[]} */
   const frames = [];
@@ -136,7 +161,7 @@ export function createMatchSession(rawConfig = {}) {
    * @returns {RecordedFrame}
    */
   function seekToTick(targetTick) {
-    const clamped = Math.max(0, Math.min(config.maxTicks, Math.trunc(targetTick)));
+    const clamped = Math.max(0, Math.min(resolvedMaxTicks, Math.trunc(targetTick)));
     while (frames.length - 1 < clamped && !sim.isFinished()) {
       recordNextSimTick();
     }
@@ -180,8 +205,8 @@ export function createMatchSession(rawConfig = {}) {
     getFrame: (t) => frames[Math.max(0, Math.min(frames.length - 1, t))],
     getViewTick: () => viewTick,
     getMaxRecordedTick: () => frames.length - 1,
-    getMaxTicks: () => config.maxTicks,
-    getStormStartTick: () => config.stormStartTick,
+    getMaxTicks: () => resolvedMaxTicks,
+    getStormStartTick: () => resolvedStormStartTick,
     isMatchFinished: () => sim.isFinished(),
     isAtEnd: () => sim.isFinished() && viewTick >= frames.length - 1,
     getEventsUpTo,
