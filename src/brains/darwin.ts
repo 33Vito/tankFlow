@@ -1,6 +1,7 @@
 import { angleTo, dist, type Vec } from '../engine/geometry';
 import type { BrainFactory, Observation, TankView, ThoughtOption } from '../engine/types';
-import { aimToward, driveTo, followPath, hasLos, incomingThreat, leadPoint, nearest, planPath, steerToward, zoneCenter, zonePressure } from './kit';
+import { CHASSIS } from '../engine/weapons';
+import { aimToward, canHit, driveTo, followPath, hasLos, hillPoint, hillUrgency, hpFrac, incomingThreat, leadPoint, mortarRange, nearest, onHill, planPath, steerToward, zoneCenter, zonePressure } from './kit';
 import { DMath } from '../engine/dmath';
 
 /** Every gene lives in [0, 1] and is decoded into a behaviour weight. */
@@ -17,6 +18,7 @@ export const GENES = [
   { key: 'bully', label: 'Prefers weak targets' },
   { key: 'courage', label: 'HP-lead courage' },
   { key: 'jink', label: 'Strafe switching' },
+  { key: 'hill', label: 'Hill hunger' },
 ] as const;
 
 export type GeneKey = (typeof GENES)[number]['key'];
@@ -24,19 +26,20 @@ export type Genome = number[];
 
 /**
  * Champion genome produced offline with `npm run evolve -- --gens 20`
- * (seed 2026; gauntlet: Vendetta, Sentinel, Oracle, Ariadne; generation 18,
- * best fitness on held-out maps). What evolution found: zero aggression yet
- * point-blank range, near-maximal strafing and dodge reflex, and little
- * interest in repair kits. It wins by circling, not by chasing.
+ * (v2 rules: Mutant chassis + mortar; seed 2026; gauntlet: Vendetta, Sentinel,
+ * Oracle, Ariadne; generation 11, best fitness on held-out maps).
+ * What evolution found for artillery: the opposite of the v1 cannon champion.
+ * Aggressive, fights at ~7 tiles (mortar sweet spot), barely strafes, dodges a lot,
+ * fears the zone. "Hill hunger" is pure noise: training never used King of the Hill.
  */
-export const CHAMPION_GENOME: Genome = [0.0, 0.01, 0.65, 0.96, 0.88, 0.1, 0.49, 0.64, 0.4, 0.38, 0.84, 0.9];
+export const CHAMPION_GENOME: Genome = [0.66, 0.65, 0.26, 0.3, 0.69, 0.33, 0.98, 0.58, 0.15, 0.26, 0.53, 1.0, 0.64];
 
 export function decode(genome: Genome): Record<GeneKey, number> {
   const g = Object.fromEntries(GENES.map((gene, i) => [gene.key, Math.min(1, Math.max(0, genome[i] ?? 0.5))])) as Record<GeneKey, number>;
   return g;
 }
 
-type Behaviour = 'CHASE' | 'KITE' | 'STRAFE' | 'DODGE' | 'HEAL' | 'ZONE';
+type Behaviour = 'CHASE' | 'KITE' | 'STRAFE' | 'DODGE' | 'HEAL' | 'ZONE' | 'HILL';
 
 export interface DarwinParams {
   genome?: Genome;
@@ -51,8 +54,9 @@ export const Darwin: BrainFactory<DarwinParams> = {
   id: 'darwin',
   name: 'Darwin',
   algorithm: 'Evolved utility AI',
-  description: 'Scores six behaviours with 12 weights that a genetic algorithm evolved. Nobody hand-tuned it.',
-  color: '#f472b6',
+  description: 'Scores seven behaviours with 13 weights that a genetic algorithm evolved. Lobs mortar shells over walls. Nobody hand-tuned it.',
+  color: '#ff2bd6',
+  chassis: CHASSIS.mutant,
   lessons: {
     style: 'utility AI with weights found by a genetic algorithm, not by a human',
     onKill: 'Evolution found this behaviour by trial and error over hundreds of matches. No human designed it.',
@@ -62,7 +66,7 @@ export const Darwin: BrainFactory<DarwinParams> = {
   create(params) {
     const genome = params?.genome ?? CHAMPION_GENOME;
     const g = decode(genome);
-    const preferredRange = 2.5 + g.range * 6;
+    const preferredRange = 3 + g.range * 6;
     const fireTolerance = 0.6 + g.trigger * 1.6;
     let strafeSign = 1;
     let nextJink = 0;
@@ -72,25 +76,28 @@ export const Darwin: BrainFactory<DarwinParams> = {
       think(obs, { rng }) {
         const self = obs.self;
         const target = pickTarget(obs, g.bully);
-        const hp = self.hp / obs.config.tank.maxHp;
+        const hp = hpFrac(self);
         const threat = incomingThreat(obs, 20);
-        const kit = nearest(self, obs.pickups);
+        const kit = nearest(self, obs.pickups.filter((p) => p.kind === 'repair'));
         const zp = zonePressure(obs);
 
-        const utilities: Record<Behaviour, number> = { CHASE: 0, KITE: 0, STRAFE: 0, DODGE: 0, HEAL: 0, ZONE: 0 };
+        const utilities: Record<Behaviour, number> = { CHASE: 0, KITE: 0, STRAFE: 0, DODGE: 0, HEAL: 0, ZONE: 0, HILL: 0 };
         let los = false;
         let d = 99;
         if (target) {
           d = dist(self, target);
           los = hasLos(obs, self, target);
-          const hpLead = (self.hp - target.hp) / 100;
-          utilities.CHASE = g.aggression * (d > preferredRange || !los ? 1 : 0.2) + g.courage * hpLead;
-          utilities.KITE = g.kite * (1 - hp) * 1.5 + (los && d < preferredRange - 1 ? 0.3 : 0);
-          utilities.STRAFE = g.strafe * (los ? 1 : 0.1);
+          const hpLead = hp - hpFrac(target);
+          // The mortar does not need line of sight, only range.
+          const inRange = d < 10.5;
+          utilities.CHASE = g.aggression * (d > preferredRange || !inRange ? 1 : 0.2) + g.courage * hpLead;
+          utilities.KITE = g.kite * (1 - hp) * 1.5 + (d < preferredRange - 1 ? 0.3 : 0) + (d < 2.5 ? 0.6 : 0);
+          utilities.STRAFE = g.strafe * (inRange ? 1 : 0.1);
         }
         utilities.DODGE = threat ? g.dodge * 1.6 * (1 - threat.eta / 20) + 0.2 : 0;
         utilities.HEAL = kit && hp < 1 ? g.heal * (1 - hp) * 2 * (6 / (6 + dist(self, kit))) : 0;
         utilities.ZONE = zp * g.zone * 3;
+        utilities.HILL = obs.hill && !onHill(obs) ? g.hill * hillUrgency(obs) * 1.5 : 0;
 
         let choice: Behaviour = 'CHASE';
         for (const b of Object.keys(utilities) as Behaviour[]) if (utilities[b] > utilities[choice]) choice = b;
@@ -138,19 +145,29 @@ export const Darwin: BrainFactory<DarwinParams> = {
             intent = 'Zone caution kicks in: moving to the centre.';
             break;
           }
+          case 'HILL': {
+            const hill = hillPoint(obs)!;
+            const plan = planPath(obs, hill);
+            path = plan?.path;
+            steer = plan ? followPath(obs, plan.path) : driveTo(obs, hill);
+            intent = `Hill hunger ${g.hill.toFixed(2)} wins: heading for the hill. (Evolution never trained on this mode: this gene is untested.)`;
+            break;
+          }
         }
 
         const aimPt = target ? leadPoint(obs, target, g.lead * 1.2) : undefined;
-        const fire = !!target && los && Math.abs(angleDiffTo(self, aimPt!)) < DMath.atan2(obs.config.tank.radius * fireTolerance, Math.max(0.5, d));
+        const ok = !!target && canHit(obs, target, aimPt!);
+        const fire = ok && Math.abs(angleDiffTo(self, aimPt!)) < DMath.atan2(0.3 * fireTolerance, Math.max(0.5, d));
         const options: ThoughtOption[] = (Object.keys(utilities) as Behaviour[]).map((b) => ({ label: b, score: utilities[b], chosen: b === choice }));
         return {
-          action: { ...steer, aim: aimPt ? aimToward(obs, angleTo(self, aimPt)) : 0, fire },
+          action: { ...steer, aim: aimPt ? aimToward(obs, angleTo(self, aimPt)) : 0, fire, range: aimPt ? mortarRange(obs, aimPt) : undefined },
           thought: {
-            intent,
+            intent: ok && !los ? `${intent} Lobbing shells over the wall at ${target!.name}.` : intent,
             state: choice,
             targetId: target?.id,
             path: path ? [{ x: self.x, y: self.y }, ...path] : undefined,
-            aimPoint: los ? aimPt : undefined,
+            aimPoint: ok ? aimPt : undefined,
+            shotPath: ok && aimPt ? [{ x: self.x, y: self.y }, aimPt] : undefined,
             options,
             gauges,
           },
@@ -171,7 +188,7 @@ function pickTarget(obs: Observation, bully: number): TankView | null {
   let best: TankView | null = null;
   let bestScore = Infinity;
   for (const e of obs.enemies) {
-    const s = dist(obs.self, e) * (1 - bully * 0.5) + (e.hp / 10) * bully;
+    const s = dist(obs.self, e) * (1 - bully * 0.5) + hpFrac(e) * 10 * bully;
     if (s < bestScore) {
       bestScore = s;
       best = e;

@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG, makeConfig } from '../src/engine/config';
 import { Match, runMatch } from '../src/engine/match';
 import { Rng } from '../src/engine/rng';
 import { BRAINS } from '../src/brains';
+import { CHASSIS } from '../src/engine/weapons';
 import { Gunner, Idle, Rammer, scripted, WallScraper } from './helpers';
 
 const all = () => BRAINS.slice(0, 6).map((factory) => ({ factory }));
@@ -23,8 +24,10 @@ describe('Rng', () => {
 
 describe('Arena generation', () => {
   it('is deterministic, 4-fold symmetric, walled in and fully connected', () => {
-    for (let seed = 1; seed <= 25; seed++) {
+    const layouts = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
       const m = generateArena(DEFAULT_CONFIG, seed);
+      layouts.add(m.layout!);
       expect(generateArena(DEFAULT_CONFIG, seed).walls).toEqual(m.walls);
       for (let r = 0; r < m.rows; r++) {
         for (let c = 0; c < m.cols; c++) {
@@ -34,10 +37,17 @@ describe('Arena generation', () => {
           if (r === 0 || c === 0 || r === m.rows - 1 || c === m.cols - 1) expect(w).toBe(true);
         }
       }
+      // Spawns reach each other WITHOUT breaking crates; every floor tile is reachable (possibly through crates).
       const seen = floodFill(m, Math.floor(m.spawns[0].x), Math.floor(m.spawns[0].y));
-      for (let i = 0; i < m.walls.length; i++) expect(m.walls[i] === 1 || seen[i] === 1).toBe(true);
-      for (const s of m.spawns) expect(circleHitsWall(m, s.x, s.y, DEFAULT_CONFIG.tank.radius)).toBe(false);
+      for (const s of m.spawns) expect(seen[Math.floor(s.y) * m.cols + Math.floor(s.x)]).toBe(1);
+      const reach = floodFill(m, Math.floor(m.spawns[0].x), Math.floor(m.spawns[0].y), true);
+      for (let i = 0; i < m.walls.length; i++) expect(m.walls[i] !== 0 || reach[i] === 1).toBe(true);
+      for (const s of m.spawns) expect(circleHitsWall(m, s.x, s.y, 0.46)).toBe(false);
+      // The centre (King of the Hill) is open.
+      expect(isWall(m, m.cols / 2, m.rows / 2)).toBe(false);
+      expect(isWall(m, m.cols / 2 - 1, m.rows / 2 - 1)).toBe(false);
     }
+    expect(layouts.size).toBe(5); // every procedural family shows up
     const distinct = new Set(Array.from({ length: 10 }, (_, i) => generateArena(DEFAULT_CONFIG, i + 1).walls.join('')));
     expect(distinct.size).toBeGreaterThan(5);
   });
@@ -96,7 +106,7 @@ describe('Collisions', () => {
     for (const seed of [1, 2, 3]) {
       const m = new Match({ seed, entrants: [WallScraper, WallScraper, WallScraper, WallScraper].map((factory) => ({ factory })), config: { maxTicks: 900, zone: { enabled: false } } });
       while (m.step()) {
-        for (const t of m.tanks) expect(circleHitsWall(m.map, t.x, t.y, m.config.tank.radius)).toBe(false);
+        for (const t of m.tanks) expect(circleHitsWall(m.map, t.x, t.y, t.spec.radius)).toBe(false);
       }
       // ...and they did actually move.
       expect(m.tanks.every((t) => t.stats.distance > 5)).toBe(true);
@@ -112,6 +122,17 @@ describe('Collisions', () => {
     }
     expect(closest).toBeGreaterThanOrEqual(2 * m.config.tank.radius - 1e-9);
     expect(closest).toBeLessThan(2 * m.config.tank.radius + 0.1); // they did meet
+  });
+
+  it('tanks of different sizes collide at the sum of their radii', () => {
+    const big = { factory: Rammer, chassis: { ...CHASSIS.bulwark, weapon: 'cannon' as const } };
+    const small = { factory: Rammer, chassis: { ...CHASSIS.pathfinder, weapon: 'cannon' as const } };
+    const m = new Match({ seed: 5, entrants: [big, small], config: { ...OPEN, maxTicks: 900 } });
+    let closest = Infinity;
+    while (m.step()) closest = Math.min(closest, Math.hypot(m.tanks[0].x - m.tanks[1].x, m.tanks[0].y - m.tanks[1].y));
+    const sum = CHASSIS.bulwark.radius + CHASSIS.pathfinder.radius;
+    expect(closest).toBeGreaterThanOrEqual(sum - 1e-9);
+    expect(closest).toBeLessThan(sum + 0.1);
   });
 
   it('shells stop at walls', () => {

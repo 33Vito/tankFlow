@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sim": "tsx scripts/sim.ts",
-    "evolve": "tsx scripts/evolve.ts"
+    "evolve": "tsx scripts/evolve.ts",
+    "balance": "tsx scripts/balance.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

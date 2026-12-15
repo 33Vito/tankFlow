@@ -1,7 +1,22 @@
 import { lineOfSight } from '../engine/arena';
 import { mixSeed, Rng } from '../engine/rng';
-import type { ArenaMap, BrainLessons, Frame, MatchResult, Thought } from '../engine/types';
+import type { ArenaMap, BrainLessons, DamageSource, Frame, MatchResult, Thought } from '../engine/types';
+import { WEAPONS } from '../engine/weapons';
 import { DMath } from '../engine/dmath';
+
+/** How each weapon kills, for play-by-play ("Oracle LANCES Magnet"). */
+const KILL_VERB: Record<DamageSource, string[]> = {
+  cannon: ['takes out', 'eliminates'],
+  ricochet: ['rails', 'pings a ricochet into'],
+  shotgun: ['blasts apart', 'shreds'],
+  homing: ['missiles', 'sends a missile into'],
+  laser: ['LANCES', 'burns a hole through'],
+  mortar: ['shells', 'drops a mortar on'],
+  flamer: ['TORCHES', 'incinerates'],
+  chaos: ['somehow kills', 'randomly deletes'],
+  emp: ['fries', 'short-circuits'],
+  zone: ['…', '…'],
+};
 
 export interface TankMeta {
   name: string;
@@ -36,8 +51,21 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
   const name = (id: number | null) => (id === null ? 'the zone' : meta[id]?.name ?? `#${id}`);
 
   // ---- Intro -------------------------------------------------------------
-  say(0, 'intro', 1, [], `Welcome to the Glass Box Arena. ${meta.length} algorithms, map seed ${seed}. Every overlay you see is a brain explaining itself.`);
-  meta.forEach((m, i) => say(0, 'intro', 1, [i], `${m.name} runs ${m.algorithm}: ${m.lessons.style}.`));
+  const f0 = frames[0];
+  const layout = map.layout ? ` A ${map.layout} map.` : '';
+  say(0, 'intro', 1, [], `Welcome to the Glass Box Arena. ${meta.length} algorithms, map seed ${seed}.${layout} Every overlay you see is a brain explaining itself.`);
+  meta.forEach((m, i) => {
+    const spec = f0?.tanks[i]?.spec;
+    const ride = spec ? ` Drives the ${spec.name} with the ${WEAPONS[spec.weapon].name.toLowerCase()}.` : '';
+    say(0, 'intro', 1, [i], `${m.name} runs ${m.algorithm}: ${m.lessons.style}.${ride}`);
+  });
+  const boss = f0?.tanks.find((t) => t.boss);
+  if (boss) say(0, 'intro', 2, [boss.id], `BOSS RUSH: ${meta[boss.id].name} is the Titan: ${Math.round(boss.spec.maxHp)} HP, hits harder, and everyone else is on one team. Can the swarm coordinate without ever talking?`);
+  if (f0?.hill) say(0, 'intro', 1, [], `King of the Hill: hold the centre alone for ${Math.round(f0.hill.goal / 30)} seconds. Nobody told the brains what a hill is; watch which algorithms adapt.`);
+  let crateSaid = false;
+  let lastHillSay = -999;
+  let hillWarned = false;
+  const lastBraceSay: number[] = meta.map(() => -999);
 
   let firstBlood = false;
   const lastState: (string | undefined)[] = meta.map(() => undefined);
@@ -57,14 +85,21 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
       switch (e.type) {
         case 'kill': {
           const killerThought = e.killer !== null ? thoughtAt(frames[fi - 1], e.killer) : null;
+          const verb = rng.pick(KILL_VERB[e.weapon ?? 'cannon'] ?? KILL_VERB.cannon);
           if (e.cause === 'zone') {
             say(e.tick, 'kill', 3, [e.victim], `${name(e.victim)} is swallowed by the zone. Ignoring the rules of the arena is also a strategy… a losing one.`);
           } else if (!firstBlood) {
-            say(e.tick, 'kill', 3, [e.killer!, e.victim], rng.pick([`FIRST BLOOD! ${name(e.killer)} takes out ${name(e.victim)}!`, `First blood goes to ${name(e.killer)}: ${name(e.victim)} is out!`]));
+            say(e.tick, 'kill', 3, [e.killer!, e.victim], rng.pick([`FIRST BLOOD! ${name(e.killer)} ${verb} ${name(e.victim)}!`, `First blood goes to ${name(e.killer)}: ${name(e.victim)} is out!`]));
           } else {
-            say(e.tick, 'kill', 3, [e.killer!, e.victim], rng.pick([`${name(e.killer)} eliminates ${name(e.victim)}!`, `${name(e.victim)} goes down. Credit: ${name(e.killer)}.`, `And ${name(e.victim)} is done, courtesy of ${name(e.killer)}.`]));
+            say(e.tick, 'kill', 3, [e.killer!, e.victim], rng.pick([`${name(e.killer)} ${verb} ${name(e.victim)}!`, `${name(e.victim)} goes down. Credit: ${name(e.killer)}.`, `And ${name(e.victim)} is done, courtesy of ${name(e.killer)}.`]));
           }
           firstBlood = true;
+          if (e.killer !== null && e.weapon === 'mortar') {
+            const k = f.tanks[e.killer];
+            const v = f.tanks[e.victim];
+            if (!lineOfSight(map, k.x, k.y, v.x, v.y)) say(e.tick, 'action', 2, [e.killer], `OVER THE WALL! ${name(e.killer)} never had line of sight: the mortar only needed the range.`);
+          }
+          if (killerThought?.state === 'BANK') say(e.tick, 'mind', 2, [e.killer!], `A BANK SHOT! ${name(e.killer)} ray-traced the ricochet around the wall. Geometry, not luck.`);
           if (killerThought && e.killer !== null) say(e.tick, 'mind', 2, [e.killer], `Inside ${name(e.killer)}'s head at that moment: "${killerThought.intent}"`);
           const lesson = meta[e.victim]?.lessons.onDeath;
           if (lesson) say(e.tick, 'lesson', 2, [e.victim], `Why ${name(e.victim)} lost: ${lesson}`);
@@ -81,6 +116,34 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
             lowHpSaid[e.victim] = true;
             say(e.tick, 'action', 2, [e.victim], `${name(e.victim)} is hanging by a thread: ${Math.round(e.hpLeft)} HP left.`);
           }
+          if (e.armored && e.tick - lastBraceSay[e.victim] > 450) {
+            const th = thoughtAt(f, e.victim);
+            lastBraceSay[e.victim] = e.tick;
+            if (th?.state === 'BRACE') say(e.tick, 'mind', 2, [e.victim], `${name(e.victim)} BRACED: its state machine turned the armoured nose into the shot. ${name(e.shooter)}'s hit glances off for only ${Math.round(e.damage)}.`);
+            else say(e.tick, 'action', 1, [e.victim], `Frontal armour! ${name(e.victim)} takes that one on the nose.`);
+          }
+          break;
+        }
+        case 'emp': {
+          if (e.jammed.length) say(e.tick, 'action', 3, [e.tank, ...e.jammed], `ZAP! ${name(e.tank)} sets off an EMP: ${e.jammed.map((j) => name(j)).join(' and ')} go${e.jammed.length === 1 ? 'es' : ''} dark. No brain, no Thought, no shots for almost two seconds.`);
+          else say(e.tick, 'action', 1, [e.tank], `${name(e.tank)} pops an EMP… with nobody in range. Wasted.`);
+          break;
+        }
+        case 'crateBreak': {
+          if (!crateSaid) {
+            crateSaid = true;
+            say(e.tick, 'action', 1, [], 'First crate blown apart! Cover in this arena is temporary, and every brain\'s map just changed.');
+          }
+          break;
+        }
+        case 'hill': {
+          if (e.holder !== null && e.tick - lastHillSay > 150) {
+            lastHillSay = e.tick;
+            say(e.tick, 'action', 2, [e.holder], `${name(e.holder)} takes the hill!`);
+          } else if (e.contested && e.tick - lastHillSay > 300) {
+            lastHillSay = e.tick;
+            say(e.tick, 'action', 1, [], 'The hill is contested: nobody scores while two teams stand on it.');
+          }
           break;
         }
         case 'nearMiss': {
@@ -93,6 +156,7 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
           break;
         }
         case 'pickup': {
+          if (e.kind === 'emp') break; // narrated by the 'emp' event
           const before = e.hp - e.healed;
           if (before <= 40) say(e.tick, 'action', 3, [e.tank], `Clutch repair! ${name(e.tank)} was on ${Math.round(before)} HP and patches up to ${Math.round(e.hp)}.`);
           else say(e.tick, 'action', 1, [e.tank], `${name(e.tank)} grabs a repair kit (+${Math.round(e.healed)}).`);
@@ -109,7 +173,7 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
             say(e.tick, 'end', 3, [], e.reason === 'draw' ? 'It ends in a DRAW. Nobody gets the crown tonight.' : 'Time! No winner.');
           } else {
             const w = f.tanks[e.winner];
-            const how = e.reason === 'timeout' ? 'on remaining HP at the final whistle' : 'as the last tank standing';
+            const how = e.reason === 'hill' ? 'by holding the hill' : e.reason === 'timeout' ? (w.boss ? 'by surviving the clock as the Titan' : 'on remaining HP at the final whistle') : w.boss ? 'as the last one standing: the Titan crushes the swarm' : boss ? 'for the swarm: the Titan is down' : 'as the last tank standing';
             say(e.tick, 'end', 3, [e.winner], `${name(e.winner)} WINS ${how}, with ${Math.round(w.hp)} HP left!`);
             if (minHp[e.winner] <= 30) say(e.tick, 'end', 2, [e.winner], `What a comeback: ${name(e.winner)} was down to ${Math.round(minHp[e.winner])} HP at one point.`);
           }
@@ -121,6 +185,14 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
         }
         default:
           break;
+      }
+    }
+
+    if (f.hill && !hillWarned) {
+      const lead = f.tanks.filter((t) => t.alive).sort((a, b) => b.score - a.score)[0];
+      if (lead && lead.score >= f.hill.goal * 0.75) {
+        hillWarned = true;
+        say(f.tick, 'action', 3, [lead.id], `${name(lead.id)} is ${Math.ceil((f.hill.goal - lead.score) / 30)} s of hill time from winning! Somebody contest it!`);
       }
     }
 
@@ -184,6 +256,14 @@ function stateLine(who: string, prev: string, next: string, th: Thought): { text
     }
     case 'ZONE':
       return { text: `${who} reroutes for the zone.`, importance: 1 };
+    case 'BANK':
+      return { text: `${who} has no line of sight, so it ray-traces ricochets: ${th.intent}`, importance: 1 };
+    case 'CHARGE':
+      return { text: `${who}'s lance is charging: the red line is a telegraph. Everyone can see it; who will dodge?`, importance: 1 };
+    case 'HILL':
+      return { text: `${who} switches objective: ${th.intent}`, importance: 1 };
+    case 'JAMMED':
+      return { text: `${who}'s brain is offline (EMP). The glass box is empty.`, importance: 1 };
     default:
       return prev === 'HUNT' && next === 'SHOOT' ? { text: `${who}'s A* route is complete: target in range.`, importance: 1 } : null;
   }

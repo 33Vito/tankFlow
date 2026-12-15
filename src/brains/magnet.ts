@@ -1,7 +1,8 @@
 import { isWall } from '../engine/arena';
 import { angleOf, angleTo, dist, len, norm, type Vec } from '../engine/geometry';
 import type { BrainFactory, ThoughtVector } from '../engine/types';
-import { aimToward, hasLos, incomingThreat, leadPoint, nearest, onTarget, steerToward } from './kit';
+import { CHASSIS } from '../engine/weapons';
+import { aimToward, hasLos, hillPoint, hillUrgency, hpFrac, incomingThreat, nearest, onHill, onTarget, steerToward } from './kit';
 import { DMath } from '../engine/dmath';
 
 /**
@@ -14,8 +15,9 @@ export const Magnet: BrainFactory = {
   id: 'magnet',
   name: 'Magnet',
   algorithm: 'Potential fields',
-  description: 'Pulled toward its prey and pickups, pushed away from walls, shells and the zone. Follows the sum of forces.',
-  color: '#a78bfa',
+  description: 'Pulled toward its prey and pickups, pushed away from walls, shells and the zone. Fires homing missiles that follow a field of their own.',
+  color: '#b026ff',
+  chassis: CHASSIS.tesla,
   lessons: {
     style: 'potential fields: it follows the sum of attractive and repulsive forces',
     onKill: 'Potential fields react instantly: no planning delay, just physics-like flow.',
@@ -39,12 +41,13 @@ export const Magnet: BrainFactory = {
         const target = nearest(self, obs.enemies);
         const los = target ? hasLos(obs, self, target) : false;
 
-        // 1. Attraction toward the target, settling on a preferred ring of radius 5.
+        // 1. Attraction toward the target, settling on a preferred ring of radius 5.5 (missile range).
+        const RING = 5.5;
         if (target) {
           const d = dist(self, target);
           const dir = norm({ x: target.x - self.x, y: target.y - self.y });
-          const k = Math.max(-1, Math.min(1.2, (d - 5) / 3));
-          addForce({ x: dir.x * k, y: dir.y * k }, d > 5 ? `pull: ${target.name}` : `keep distance: ${target.name}`, '#f472b6');
+          const k = Math.max(-1, Math.min(1.2, (d - RING) / 3));
+          addForce({ x: dir.x * k, y: dir.y * k }, d > RING ? `pull: ${target.name}` : `keep distance: ${target.name}`, '#ff2bd6');
           if (los && d < 8) addForce({ x: -dir.y * 0.5 * orbitSign, y: dir.x * 0.5 * orbitSign }, 'orbit', '#c084fc');
         }
 
@@ -57,7 +60,7 @@ export const Magnet: BrainFactory = {
             if (!isWall(obs.map, c, r)) continue;
             const nx = Math.max(c, Math.min(self.x, c + 1));
             const ny = Math.max(r, Math.min(self.y, r + 1));
-            const d = Math.max(0.05, DMath.hypot(self.x - nx, self.y - ny) - obs.config.tank.radius);
+            const d = Math.max(0.05, DMath.hypot(self.x - nx, self.y - ny) - self.spec.radius);
             if (d > 1.2) continue;
             const m = Math.min(1.5, 0.06 / (d * d));
             const dir = norm({ x: self.x - nx, y: self.y - ny });
@@ -70,8 +73,8 @@ export const Magnet: BrainFactory = {
         // 3. Shells: push sideways out of the firing line.
         const threat = incomingThreat(obs, 24);
         if (threat) {
-          const m = 2 * (1 - threat.eta / 24) + 0.5;
-          addForce({ x: DMath.cos(threat.dodgeAngle) * m, y: DMath.sin(threat.dodgeAngle) * m }, 'dodge: shell', '#ef4444');
+          const m = 2 * (1 - Math.min(1, threat.eta / 24)) + 0.5;
+          addForce({ x: DMath.cos(threat.dodgeAngle) * m, y: DMath.sin(threat.dodgeAngle) * m }, `dodge: ${threat.kind === 'beam' ? 'laser line' : threat.kind}`, '#ff3131');
         }
 
         // 4. Other tanks: personal space.
@@ -86,11 +89,24 @@ export const Magnet: BrainFactory = {
         addForce(crowd, 'push: crowding', '#fb923c');
 
         // 5. Repair kits pull harder the more damaged we are.
-        const kit = nearest(self, obs.pickups);
-        if (kit && self.hp < 75) {
-          const k = (1 - self.hp / 100) * 1.8;
+        const kit = nearest(self, obs.pickups.filter((p) => p.kind === 'repair'));
+        if (kit && hpFrac(self) < 0.75) {
+          const k = (1 - hpFrac(self)) * 1.8;
           const dir = norm({ x: kit.x - self.x, y: kit.y - self.y });
-          addForce({ x: dir.x * k, y: dir.y * k }, 'pull: repair kit', '#4ade80');
+          addForce({ x: dir.x * k, y: dir.y * k }, 'pull: repair kit', '#39ff14');
+        }
+        // 5b. EMP charges are attractive when enemies are close to them.
+        const emp = nearest(self, obs.pickups.filter((p) => p.kind === 'emp'));
+        if (emp && dist(self, emp) < 6) {
+          const dir = norm({ x: emp.x - self.x, y: emp.y - self.y });
+          addForce({ x: dir.x * 0.7, y: dir.y * 0.7 }, 'pull: EMP', '#7df9ff');
+        }
+        // 5c. King of the Hill: the hill is a well. Deeper when someone else is scoring.
+        const hill = hillPoint(obs);
+        if (hill && !onHill(obs)) {
+          const u = hillUrgency(obs) * 1.6;
+          const dir = norm({ x: hill.x - self.x, y: hill.y - self.y });
+          addForce({ x: dir.x * u, y: dir.y * u }, 'pull: hill', '#ffe600');
         }
 
         // 6. The zone pushes inward near its edge.
@@ -119,7 +135,8 @@ export const Magnet: BrainFactory = {
         const steer = mag > 0.08 ? steerToward(obs, angleOf(sum), Math.min(1, mag)) : { move: 0, turn: 0 };
         forces.push({ dx: sum.x, dy: sum.y, label: 'resultant', color: '#ffffff' });
 
-        const aimPt = target ? (los ? leadPoint(obs, target) : target) : undefined;
+        // Missiles home in by themselves: aim straight at the target and let them steer.
+        const aimPt = target ? { x: target.x, y: target.y } : undefined;
         const top = [...forces.slice(0, -1)].sort((a, b) => DMath.hypot(b.dx, b.dy) - DMath.hypot(a.dx, a.dy)).slice(0, 2);
         const intent = stuck
           ? 'Forces cancel out: stuck in a local minimum. Wandering to escape.'
@@ -130,7 +147,7 @@ export const Magnet: BrainFactory = {
           action: {
             ...steer,
             aim: aimPt ? aimToward(obs, angleTo(self, aimPt)) : 0,
-            fire: !!target && los && onTarget(obs, aimPt!),
+            fire: !!target && los && dist(self, target) < 14 && onTarget(obs, aimPt!, 2.5),
           },
           thought: {
             intent,

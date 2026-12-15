@@ -4,7 +4,24 @@
  * and a (config, seed, entrants) triple fully determines a match.
  * Distances are in tiles, times in ticks (30 ticks = 1 second).
  */
+export type GameMode = 'deathmatch' | 'koth' | 'boss';
+export type MapLayout = 'auto' | 'blocks' | 'pillars' | 'maze' | 'fortress' | 'islands' | 'open';
+
 export interface ArenaConfig {
+  /**
+   * deathmatch: last tank (or team) standing.
+   * koth: King of the Hill: hold the centre alone to score; first to `hill.goal` wins.
+   * boss: the first entrant becomes a giant; everyone else is one team.
+   */
+  mode: GameMode;
+  /** Map family. "auto" picks one from the seed. */
+  layout: MapLayout;
+  /** Destructible crates per quadrant (mirrored 4 ways). */
+  crateDensity: number;
+  /** v1 rules: every brain drives the same standard tank with the standard cannon. */
+  classic: boolean;
+  /** Multiplies every weapon's damage (e.g. "glass cannon" rules). */
+  damageScale: number;
   cols: number;
   rows: number;
   ticksPerSecond: number;
@@ -13,6 +30,7 @@ export interface ArenaConfig {
   thinkEvery: number;
   /** Number of mirrored obstacle blocks per quadrant. */
   obstacleDensity: number;
+  /** The standard (v1) tank: used by brains without a chassis and in classic rules. */
   tank: {
     radius: number;
     maxSpeed: number; // tiles per tick
@@ -21,6 +39,7 @@ export interface ArenaConfig {
     maxHp: number;
     fireCooldown: number; // ticks
   };
+  /** The standard cannon shell (weapon "cannon"). */
   bullet: {
     speed: number; // tiles per tick
     radius: number;
@@ -32,6 +51,29 @@ export interface ArenaConfig {
     max: number;
     heal: number;
     radius: number;
+    /** Chance that a new pickup is an EMP instead of a repair kit. */
+    empChance: number;
+  };
+  emp: {
+    radius: number;
+    /** Ticks an enemy's brain is offline. */
+    jamTicks: number;
+    damage: number;
+  };
+  crate: {
+    hp: number;
+  };
+  hill: {
+    radius: number;
+    /** Ticks of sole control needed to win. */
+    goal: number;
+  };
+  boss: {
+    /** Boss HP = base HP x (hpPerEnemy x number of enemies). */
+    hpPerEnemy: number;
+    radius: number;
+    damage: number;
+    speed: number;
   };
   zone: {
     enabled: boolean;
@@ -43,6 +85,11 @@ export interface ArenaConfig {
 }
 
 export const DEFAULT_CONFIG: ArenaConfig = {
+  mode: 'deathmatch',
+  layout: 'auto',
+  crateDensity: 3,
+  classic: false,
+  damageScale: 1,
   cols: 24,
   rows: 16,
   ticksPerSecond: 30,
@@ -64,10 +111,29 @@ export const DEFAULT_CONFIG: ArenaConfig = {
     life: 60,
   },
   pickup: {
-    interval: 240,
+    interval: 180,
     max: 2,
     heal: 30,
     radius: 0.35,
+    empChance: 0.35,
+  },
+  emp: {
+    radius: 4,
+    jamTicks: 54,
+    damage: 6,
+  },
+  crate: {
+    hp: 40,
+  },
+  hill: {
+    radius: 1.8,
+    goal: 30 * 12,
+  },
+  boss: {
+    hpPerEnemy: 2.2,
+    radius: 0.62,
+    damage: 2.2,
+    speed: 0.85,
   },
   zone: {
     enabled: true,

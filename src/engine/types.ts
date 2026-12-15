@@ -14,8 +14,39 @@ export interface Action {
   turn: number;
   /** -1 .. 1 turret rotation, relative to the world. */
   aim: number;
-  /** Fire if the cannon is cooled down. */
+  /** Fire if the weapon is cooled down (lasers start charging). */
   fire: boolean;
+  /**
+   * Optional range in tiles for indirect-fire weapons (the mortar lands its
+   * shell this far along the turret direction). Ignored by direct-fire weapons.
+   */
+  range?: number;
+}
+
+// ---------------------------------------------------------------------------
+// v2: chassis and weapons. Every brain drives its own kind of tank.
+// ---------------------------------------------------------------------------
+
+export type WeaponKind = 'cannon' | 'ricochet' | 'shotgun' | 'homing' | 'laser' | 'mortar' | 'flamer' | 'chaos';
+export type ProjectileKind = 'shell' | 'ricochet' | 'pellet' | 'missile' | 'mortar' | 'flame';
+/** What dealt a hit: a weapon, an EMP pulse or the zone. */
+export type DamageSource = WeaponKind | 'emp' | 'zone';
+
+/** The physical tank a brain drives. Distances in tiles, times in ticks. */
+export interface Chassis {
+  /** Display name, e.g. "Bulwark". */
+  name: string;
+  radius: number;
+  /** Tiles per tick. */
+  maxSpeed: number;
+  /** Hull radians per tick. */
+  turnRate: number;
+  /** Turret radians per tick. */
+  turretTurnRate: number;
+  maxHp: number;
+  /** Frontal armour: fraction of damage absorbed from hits within ±60° of the hull's nose (0..0.9). */
+  armor: number;
+  weapon: WeaponKind;
 }
 
 /** One alternative the brain considered, with its score. */
@@ -61,6 +92,10 @@ export interface Thought {
   ghosts?: { x: number; y: number; label: string; color?: string }[];
   /** For state machines: all states, plus why we last switched. */
   fsm?: { states: string[]; current: string; transition?: string };
+  /** Predicted shot trajectory (ricochet bank shots, laser line, mortar landing). */
+  shotPath?: Vec[];
+  /** Small search tree to draw (minimax): root children with their own replies. */
+  tree?: { label: string; score: number; chosen?: boolean; replies: { label: string; score: number; worst?: boolean }[] }[];
 }
 
 export interface Decision {
@@ -83,6 +118,18 @@ export interface TankView {
   alive: boolean;
   cooldown: number;
   lastHitBy: number | null;
+  /** v2: the tank's chassis (size, speed, armour, weapon). Shared, read-only. */
+  spec: Readonly<Chassis>;
+  /** Tanks on the same team never damage each other (FFA: everyone is their own team). */
+  team: number;
+  /** Laser charge: ticks until the beam fires (0 = not charging). Visible to everyone: it is a telegraph. */
+  charge: number;
+  /** Ticks left scrambled by an EMP (its brain is offline). */
+  jammed: number;
+  /** King of the Hill: ticks spent holding the hill alone. */
+  score: number;
+  /** Boss mode: this is the giant. */
+  boss: boolean;
 }
 
 export interface BulletView {
@@ -92,12 +139,36 @@ export interface BulletView {
   y: number;
   vx: number;
   vy: number;
+  kind: ProjectileKind;
+  damage: number;
+  /** Mortar only: landing point and ticks until impact (flies over walls). */
+  tx?: number;
+  ty?: number;
+  eta?: number;
+  /** Mortar only: 0..1 progress of the flight (for drawing the arc). */
+  t?: number;
+  /** Ricochet only: wall bounces left. */
+  bounces?: number;
 }
+
+export type PickupKind = 'repair' | 'emp';
 
 export interface PickupView {
   id: number;
   x: number;
   y: number;
+  kind: PickupKind;
+}
+
+export interface HillView {
+  x: number;
+  y: number;
+  radius: number;
+  /** Tank holding it alone this tick, or null (empty or contested). */
+  holder: number | null;
+  contested: boolean;
+  /** Ticks needed to win. */
+  goal: number;
 }
 
 export interface ZoneView {
@@ -107,23 +178,29 @@ export interface ZoneView {
   shrinking: boolean;
 }
 
-/** Static map knowledge. Tiles are unit squares; tile (c, r) spans [c, c+1) x [r, r+1). */
+/** Map knowledge. Tiles are unit squares; tile (c, r) spans [c, c+1) x [r, r+1). */
 export interface ArenaMap {
   cols: number;
   rows: number;
-  /** Row-major; 1 = wall. */
+  /** Row-major; 0 = floor, 1 = wall, 2 = crate (destructible: becomes floor when shot apart). */
   walls: Uint8Array;
   spawns: Vec[];
+  /** Procedural layout family, e.g. "pillars" (render + commentary only). */
+  layout?: string;
 }
 
 export interface Observation {
   tick: number;
   self: TankView;
-  /** Living opponents. */
+  /** Living opponents (other teams). */
   enemies: TankView[];
+  /** Living teammates (boss mode swarm). */
+  allies: TankView[];
   bullets: BulletView[];
   pickups: PickupView[];
   zone: ZoneView;
+  /** King of the Hill objective, if this mode has one. */
+  hill: HillView | null;
   map: ArenaMap;
   config: ArenaConfig;
   /** Events since this brain last thought (hits, kills, pickups...). */
@@ -163,6 +240,8 @@ export interface BrainFactory<P = unknown> {
   description: string;
   color: string;
   lessons: BrainLessons;
+  /** v2: the tank this brain drives. Omit for the standard v1 tank + cannon. */
+  chassis?: Chassis;
   create(params?: P): Brain;
 }
 
@@ -172,6 +251,8 @@ export interface Entrant {
   params?: unknown;
   /** Override display name (e.g. "Darwin (gen 12)"). */
   name?: string;
+  /** Override the brain's chassis (human pilots pick one; "classic" rules use the v1 tank). */
+  chassis?: Chassis;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,17 +260,25 @@ export interface Entrant {
 // ---------------------------------------------------------------------------
 
 export type GameEvent =
-  | { type: 'shot'; tick: number; tank: number; bullet: number }
-  | { type: 'hit'; tick: number; shooter: number; victim: number; damage: number; hpLeft: number }
-  | { type: 'kill'; tick: number; killer: number | null; victim: number; cause: 'shell' | 'zone' }
+  | { type: 'shot'; tick: number; tank: number; bullet: number; weapon: WeaponKind }
+  | { type: 'hit'; tick: number; shooter: number; victim: number; damage: number; hpLeft: number; weapon: DamageSource; armored: boolean }
+  | { type: 'kill'; tick: number; killer: number | null; victim: number; cause: 'weapon' | 'zone'; weapon?: DamageSource }
   | { type: 'nearMiss'; tick: number; shooter: number; tank: number; distance: number }
-  | { type: 'pickup'; tick: number; tank: number; healed: number; hp: number }
-  | { type: 'pickupSpawn'; tick: number; pickup: number; x: number; y: number }
+  | { type: 'pickup'; tick: number; tank: number; kind: PickupKind; healed: number; hp: number }
+  | { type: 'pickupSpawn'; tick: number; pickup: number; x: number; y: number; kind: PickupKind }
   | { type: 'zoneStart'; tick: number }
   | { type: 'brainError'; tick: number; tank: number; message: string }
-  | { type: 'end'; tick: number; winner: number | null; reason: MatchEndReason };
+  | { type: 'charge'; tick: number; tank: number }
+  | { type: 'beam'; tick: number; tank: number; x0: number; y0: number; x1: number; y1: number; victim: number | null }
+  | { type: 'blast'; tick: number; owner: number; x: number; y: number; radius: number }
+  | { type: 'bounce'; tick: number; bullet: number; x: number; y: number }
+  | { type: 'crateHit'; tick: number; tile: number; hp: number }
+  | { type: 'crateBreak'; tick: number; tile: number; x: number; y: number }
+  | { type: 'emp'; tick: number; tank: number; x: number; y: number; radius: number; jammed: number[] }
+  | { type: 'hill'; tick: number; holder: number | null; contested: boolean }
+  | { type: 'end'; tick: number; winner: number | null; reason: MatchEndReason; team?: number };
 
-export type MatchEndReason = 'elimination' | 'timeout' | 'draw';
+export type MatchEndReason = 'elimination' | 'timeout' | 'draw' | 'hill';
 
 export interface TankStats {
   shots: number;
@@ -199,6 +288,8 @@ export interface TankStats {
   kills: number;
   pickups: number;
   distance: number;
+  /** Damage soaked by frontal armour. */
+  armored: number;
 }
 
 /** Snapshot of one tick, enough to render and narrate it. */
@@ -208,6 +299,11 @@ export interface Frame {
   bullets: BulletView[];
   pickups: PickupView[];
   zone: ZoneView;
+  hill: HillView | null;
+  /** Map tiles at this tick (shared between frames until a crate breaks). */
+  walls: Uint8Array;
+  /** Crate HP per tile (shared between frames until a crate is hit). */
+  crateHp: Uint8Array;
   /** Latest thought per tank id (may be shared between frames). */
   thoughts: (Thought | null)[];
   events: GameEvent[];
@@ -222,12 +318,17 @@ export interface TankSummary {
   deathTick: number | null;
   killedBy: number | null;
   placement: number;
+  team: number;
+  score: number;
   stats: TankStats;
 }
 
 export interface MatchResult {
   seed: number;
+  /** Winning tank (in team modes: the best-placed survivor of the winning team). */
   winner: number | null;
+  /** Winning team (equals the winner's team), or null for a draw. */
+  winnerTeam: number | null;
   reason: MatchEndReason;
   ticks: number;
   tanks: TankSummary[];

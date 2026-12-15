@@ -1,4 +1,5 @@
 import type { Action, BrainFactory } from '../engine/types';
+import { CHASSIS } from '../engine/weapons';
 
 /**
  * Monkey: the random baseline. Every benchmark needs one. If a "clever"
@@ -8,8 +9,9 @@ export const Monkey: BrainFactory = {
   id: 'monkey',
   name: 'Monkey',
   algorithm: 'Random baseline',
-  description: 'Mashes random buttons. It is here so every other brain has to prove it beats chance.',
-  color: '#a3a3a3',
+  description: 'Mashes random buttons on a junk tank whose cannon fires a random weapon every time. It is here so every other brain has to prove it beats chance.',
+  color: '#d4d4d4',
+  chassis: CHASSIS.junker,
   lessons: {
     style: 'pure randomness: the baseline every algorithm must beat',
     onKill: 'Even a random policy lands hits sometimes. That is why one match proves nothing.',
@@ -33,7 +35,7 @@ export const Monkey: BrainFactory = {
         }
         const fire = rng.chance(0.25);
         return {
-          action: { ...current, fire },
+          action: { ...current, fire, range: rng.range(2.5, 10) },
           thought: {
             intent: `Rolling dice: throttle ${current.move.toFixed(1)}, turn ${current.turn.toFixed(1)}. New idea in ${Math.max(0, ticksLeft)} ticks.`,
             state: 'RANDOM',

@@ -48,9 +48,10 @@ describe('Cross-engine determinism guard', () => {
   });
 
   it('golden match: seed 7, six brains, standard rules', () => {
-    // Verified identical in Node 24 and Chrome 157. If you intentionally change
-    // rules or brains, update this fingerprint (and mention it in the commit).
+    // v2 rules (chassis, weapons, crates, EMP). Verified identical in Node (V8 13.6)
+    // and Chromium 160, together with 7 modes x 3 seeds x 8 tanks and a 168-match league.
+    // If you intentionally change rules or brains, update this fingerprint (and mention it in the commit).
     const r = runMatch({ seed: 7, entrants: BRAINS.slice(0, 6).map((factory) => ({ factory })) });
-    expect({ hash: r.hash, ticks: r.ticks }).toEqual({ hash: '5b11d5ea', ticks: 683 });
+    expect({ hash: r.hash, ticks: r.ticks }).toEqual({ hash: '80e7cd30', ticks: 637 });
   });
 });
