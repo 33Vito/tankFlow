@@ -1,4 +1,6 @@
 import { BRAINS } from '../brains';
+import { WEAPONS } from '../engine/weapons';
+import { PRESETS } from '../modes/presets';
 import { arenaLink, h } from './dom';
 
 /** What to look for on screen for each brain: its visual "tell". */
@@ -26,6 +28,15 @@ export function mountGuide(root: HTMLElement): () => void {
           h('h2', {}, b.name),
           h('div.algo', {}, b.algorithm),
           h('div', {}, b.description),
+          b.chassis ? h('div.kit', { style: 'margin-top:8px' },
+            h('span', {}, b.chassis.name),
+            h('span', {}, `⚔ ${WEAPONS[b.chassis.weapon].name}`),
+            h('span', {}, `♥ ${b.chassis.maxHp}`),
+            h('span', {}, `⚡ ${(b.chassis.maxSpeed * 30).toFixed(1)} tiles/s`),
+            h('span', {}, `⌀ ${(b.chassis.radius * 2).toFixed(2)} tiles`),
+            b.chassis.armor ? h('span', {}, `⛨ ${Math.round(b.chassis.armor * 100)}% frontal`) : null,
+          ) : null,
+          b.chassis ? h('div.tell', {}, h('b', {}, `${WEAPONS[b.chassis.weapon].name}: `), WEAPONS[b.chassis.weapon].blurb) : null,
           h('div.tell', {}, h('b', {}, 'What to watch: '), TELLS[b.id] ?? ''),
           b.lessons.onDeath ? h('div.tell.dim', {}, h('b', {}, 'Typical weakness: '), b.lessons.onDeath) : null,
           h('div', { style: 'margin-top:10px' }, h('a', { href: arenaLink({ seed: 7, lineup: [b.id, b.id === 'oracle' ? 'sentinel' : 'oracle'] }) }, `Watch ${b.name} duel ▶`)),
@@ -40,9 +51,21 @@ export function mountGuide(root: HTMLElement): () => void {
           h('div', { style: 'text-align:center;color:#34d399' }, '⊕'), h('span', {}, 'Aim point: where the shell should meet the target (with lead)'),
           h('div', { style: 'text-align:center;color:#a78bfa' }, '→'), h('span', {}, 'Force vector (potential fields); white = resultant'),
           h('div', { style: 'text-align:center;color:#34d399' }, '◌'), h('span', {}, 'Ghost: predicted future position (minimax)'),
-          h('div.sw', { style: 'background:#f8717155;height:12px' }), h('span', {}, 'Shrinking zone: 7.5 HP/s outside the circle'),
-          h('div', { style: 'text-align:center;color:#4ade80' }, '✚'), h('span', {}, 'Repair kit (+30 HP)'),
+          h('div.sw', { style: 'border-top:2px dashed #00e5ff;height:0' }), h('span', {}, 'Shot path: ricochet bank shots (white dots = bounces), laser line, mortar arc'),
+          h('div.sw', { style: 'background:#ff3131;height:3px;box-shadow:0 0 6px #ff3131' }), h('span', {}, 'Red dashed line from a tank: a charge lance is about to fire. Get out of it.'),
+          h('div', { style: 'text-align:center;color:#ffb800' }, '◎'), h('span', {}, 'Mortar landing ring: the shell is telegraphed; it flies over walls'),
+          h('div', { style: 'text-align:center;color:#e0ffff' }, '◗'), h('span', {}, 'Bright arc on a tank\'s nose: frontal armour'),
+          h('div', { style: 'text-align:center;color:#ffb800' }, '☒'), h('span', {}, 'Crate: destructible cover. When it breaks, every brain\'s map updates'),
+          h('div.sw', { style: 'background:#ff2bd655;height:12px' }), h('span', {}, 'Shrinking zone: damage outside the circle'),
+          h('div', { style: 'text-align:center;color:#39ff14' }, '✚'), h('span', {}, 'Repair kit (+HP)'),
+          h('div', { style: 'text-align:center;color:#00e5ff' }, '⚡'), h('span', {}, 'EMP: jams nearby enemy brains (no Thought, no shots; their overlay turns to static)'),
+          h('div', { style: 'text-align:center' }, '👑'), h('span', {}, 'King of the Hill / the Titan in Boss rush'),
         ),
+      ),
+      h('div.card', {},
+        h('h3', {}, 'Modes'),
+        h('div.legend', {}, ...PRESETS.flatMap((p) => [h('div', { style: 'text-align:center;font-size:18px' }, p.icon), h('span', {}, h('b', {}, p.name), ` · ${p.blurb}`)])),
+        h('div', { style: 'margin-top:10px' }, h('b', {}, '🎮 Pilot: '), 'drive a tank yourself against 1–4 algorithms (joystick + tap-to-aim on phones, WASD + mouse on desktop).'),
       ),
       h('div.card', {},
         h('h3', {}, 'Fair play'),

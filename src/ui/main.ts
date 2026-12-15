@@ -4,6 +4,7 @@ import { parseHash } from './dom';
 import { mountGuide } from './guideView';
 import { mountLab } from './labView';
 import { mountLeague } from './leagueView';
+import { mountPilot } from './pilotView';
 
 const app = document.getElementById('app')!;
 let unmount: (() => void) | null = null;
@@ -11,14 +12,14 @@ let current = '';
 
 function route() {
   const { route, params } = parseHash();
-  const tab = ['arena', 'league', 'lab', 'guide'].includes(route) ? route : 'arena';
+  const tab = ['arena', 'pilot', 'league', 'lab', 'guide'].includes(route) ? route : 'arena';
   // Arena handles its own URL updates (replaceState), so only remount on tab change or explicit links.
   const key = `${tab}?${params.toString()}`;
   if (key === current) return;
   current = key;
   unmount?.();
   document.querySelectorAll<HTMLAnchorElement>('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
-  const mount = { arena: mountArena, league: mountLeague, lab: mountLab, guide: mountGuide }[tab]!;
+  const mount = { arena: mountArena, pilot: mountPilot, league: mountLeague, lab: mountLab, guide: mountGuide }[tab]!;
   unmount = mount(app, params);
   window.scrollTo(0, 0);
 }

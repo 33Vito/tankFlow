@@ -4,8 +4,12 @@ import { Match } from '../engine/match';
 import type { Frame, MatchResult, Thought } from '../engine/types';
 import { clock, commentate, keyMoments, type Comment, type TankMeta } from '../narrate/commentator';
 import { getPreset, PRESETS } from '../modes/presets';
+import { MAX_ENTRANTS } from '../engine/match';
+import { WEAPONS } from '../engine/weapons';
 import { arenaLink, entrantFor, esc, h, parseGenome } from './dom';
 import { ArenaRenderer, type RenderOptions } from './render';
+import { getMotion, setMotion } from './motion';
+import { getCoins, setCoins } from './wallet';
 
 interface Loaded {
   match: Match;
@@ -14,6 +18,8 @@ interface Loaded {
   meta: TankMeta[];
   comments: Comment[];
   moments: Comment[];
+  /** The blow that ended the match (gets the kill-cam). */
+  finalKill: { tick: number; victim: number } | null;
 }
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -21,7 +27,7 @@ const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 export function mountArena(root: HTMLElement, params: URLSearchParams): () => void {
   // ---- State --------------------------------------------------------------
   let seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e6);
-  let lineup = (params.get('lineup') ?? 'ariadne,sentinel,magnet,oracle,darwin,vendetta').split(',').filter((id) => BRAINS.some((b) => b.id === id)).slice(0, 6);
+  let lineup = (params.get('lineup') ?? 'ariadne,sentinel,magnet,oracle,darwin,vendetta').split(',').filter((id) => BRAINS.some((b) => b.id === id)).slice(0, MAX_ENTRANTS);
   if (lineup.length < 2) lineup = ['ariadne', 'oracle'];
   let rules = getPreset(params.get('rules')).id;
   const genome: Genome | undefined = parseGenome(params.get('genome'));
@@ -36,6 +42,12 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   let focus: number | null = null;
   let slowmoUntil: number | null = null;
   let prediction: number | null | undefined; // undefined = not asked yet
+  let stake = 0;
+  let motion = getMotion();
+  let killcam: { from: number; to: number; x: number; y: number; done: boolean } | null = null;
+  let holdUntil = 0; // hit-stop (render-only playback pause)
+  let lastDrawIndex = 0;
+  let lastDrawAcc = 0;
   let showAllMarkers = false;
   const opts: RenderOptions = { paths: true, aim: true, forces: true, ghosts: true, bubbles: 'focus' };
   let panelTab: 'minds' | 'comm' | 'moments' = 'minds'; // narrow screens only
@@ -50,7 +62,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   const stage = h('div.stage', {}, canvas, overlay);
   const chips = h('div.chips');
   const seedInput = h('input', { type: 'number', value: seed, title: 'Map + match seed' }) as HTMLInputElement;
-  const rulesSel = h('select', { title: 'Rule preset' }, ...PRESETS.map((p) => h('option', { value: p.id, selected: p.id === rules }, p.name))) as HTMLSelectElement;
+  const rulesSel = h('div.modes', { role: 'radiogroup', 'aria-label': 'Game mode' });
   const rulesBlurb = h('span.dim', { style: 'font-size:12px' });
   const playBtn = h('button', { title: 'Space' }, '▶') as HTMLButtonElement;
   const speedSel = h('select', {}, ...SPEEDS.map((s) => h('option', { value: s, selected: s === 1 }, `${s}×`))) as HTMLSelectElement;
@@ -84,9 +96,10 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   } }, '👁');
   const opt = (label: string, el: HTMLElement) => h('div.stack.setup-opt', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, label), el);
   const setup = h('div.setup', {},
-    opt('LINEUP (2–6 brains · tap to add/remove · long-press or shift-click for a clone)', chips),
+    opt(`LINEUP (2–${MAX_ENTRANTS} tanks · tap to add/remove · long-press or shift-click for a clone)`, h('div.row', { style: 'gap:6px' }, chips,
+      h('button.ffa', { type: 'button', title: 'Every brain at once: 7-way free-for-all', onclick: () => { lineup = ['ariadne', 'sentinel', 'magnet', 'oracle', 'darwin', 'vendetta', 'monkey']; renderChips(); start(); } }, '⚔ All 7 FFA'))),
     opt('SEED', seedInput),
-    opt('RULES', rulesSel),
+    h('div.stack.setup-opt', { style: 'gap:6px;flex-basis:100%' }, h('span.dim', { style: 'font-size:12px' }, 'MODE'), rulesSel),
     h('div.row', { style: 'align-self:flex-end' }, runBtn, diceBtn, shareBtn, setupToggle),
     setupSummary,
     h('div.setup-opt', { style: 'flex-basis:100%' }, rulesBlurb),
@@ -134,6 +147,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     toggle('Force vectors', () => opts.forces, (v) => (opts.forces = v), 'Potential-field forces'),
     toggle('Predictions', () => opts.ghosts, (v) => (opts.ghosts = v), 'Minimax lookahead ghosts'),
     toggle('All speech bubbles', () => opts.bubbles === 'all', (v) => (opts.bubbles = v ? 'all' : 'focus'), 'Show every intent at once'),
+    toggle('Motion FX (shake, hit-stop, kill-cam)', () => motion, (v) => { motion = v; setMotion(v); }, 'Off by default if your system asks for reduced motion'),
     toggle('Show all key-moment markers (spoilers)', () => showAllMarkers, (v) => { showAllMarkers = v; renderMarkers(); renderHighlights(); }, 'Reveal where the action is'),
   );
 
@@ -150,27 +164,35 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
           // Long-press on touch (and right-click on desktop) fires contextmenu: add a clone.
           oncontextmenu: (e: MouseEvent) => {
             e.preventDefault();
-            if (lineup.length < 6) lineup.push(b.id);
+            if (lineup.length < MAX_ENTRANTS) lineup.push(b.id);
             renderChips();
           },
           onclick: (e: MouseEvent) => {
             const i = lineup.lastIndexOf(b.id);
             if (e.shiftKey) {
-              if (lineup.length < 6) lineup.push(b.id);
+              if (lineup.length < MAX_ENTRANTS) lineup.push(b.id);
             } else if (i >= 0) {
               if (lineup.length > 2) lineup.splice(i, 1);
-            } else if (lineup.length < 6) lineup.push(b.id);
+            } else if (lineup.length < MAX_ENTRANTS) lineup.push(b.id);
             renderChips();
           },
-        }, h('span.dot', { style: `background:${b.color}` }), h('span', { style: 'color:var(--text)' }, b.name), h('span.count', {}, n > 1 ? `×${n}` : b.algorithm));
+        }, h('span.dot', { style: `background:${b.color}` }), h('span', { style: 'color:var(--text)' }, b.name), h('span.count', {}, n > 1 ? `×${n}` : b.chassis ? `${b.chassis.name} · ${WEAPONS[b.chassis.weapon].name}` : b.algorithm));
       }),
     );
   }
-  rulesSel.onchange = () => {
-    rules = rulesSel.value;
-    rulesBlurb.textContent = getPreset(rules).blurb;
-    renderSummary();
-  };
+  function renderModes() {
+    rulesSel.replaceChildren(
+      ...PRESETS.map((p) =>
+        h(`button.mode${p.id === rules ? '.on' : ''}`, { type: 'button', role: 'radio', 'aria-checked': String(p.id === rules), title: p.blurb, onclick: () => {
+          rules = p.id;
+          rulesBlurb.textContent = p.blurb;
+          renderModes();
+          renderSummary();
+        } }, h('span.icon', {}, p.icon), p.name),
+      ),
+    );
+  }
+  renderModes();
   seedInput.oninput = () => renderSummary();
   function renderSummary() {
     const names = lineup.map((id) => BRAINS.find((b) => b.id === id)!.name);
@@ -217,7 +239,20 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
       return { name: t.name, algorithm: f.algorithm, color: f.color, lessons: f.lessons };
     });
     const comments = commentate(match.frames, meta, match.map, seed, result);
-    loaded = { match, frames: match.frames, result, meta, comments, moments: keyMoments(comments) };
+    let finalKill: Loaded['finalKill'] = null;
+    if (result.reason === 'elimination') {
+      for (let k = match.events.length - 1; k >= 0; k--) {
+        const e = match.events[k];
+        if (e.type === 'kill') {
+          if (result.ticks - e.tick < 90) finalKill = { tick: e.tick, victim: e.victim };
+          break;
+        }
+      }
+    }
+    loaded = { match, frames: match.frames, result, meta, comments, moments: keyMoments(comments), finalKill };
+    renderer.setMatch(match.map, match.frames, match.config.crate.hp);
+    stage.dataset.theme = renderer.themeName;
+    killcam = finalKill ? { from: finalKill.tick - 20, to: finalKill.tick + 40, x: match.frames[finalKill.tick].tanks[finalKill.victim].x, y: match.frames[finalKill.tick].tanks[finalKill.victim].y, done: false } : null;
     canvas.style.setProperty('--ar', String(match.map.cols / match.map.rows));
     console.info(`[tankflow] simulated ${result.ticks} ticks in ${(performance.now() - t0).toFixed(0)} ms, hash ${result.hash}`);
     history.replaceState(null, '', arenaLink({ seed, lineup, rules, genome }));
@@ -242,16 +277,37 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
 
   function askPrediction() {
     if (!loaded) return;
+    const L = loaded;
+    const boss = L.match.config.mode === 'boss';
+    const coins = getCoins();
+    stake = Math.min(stake || 10, coins);
+    const odds = boss ? 2 : L.match.tanks.length;
+    const stakeRow = h('div.stakes', {});
+    const renderStakes = () =>
+      stakeRow.replaceChildren(
+        h('span.dim', {}, `🪙 ${coins} · stake`),
+        ...[0, 10, 25, 50, coins].filter((v, i, a) => v <= coins && a.indexOf(v) === i).map((v) =>
+          h(`button.stake${v === stake ? '.on' : ''}`, { type: 'button', onclick: () => { stake = v; renderStakes(); } }, v === 0 ? 'free' : v === coins && v > 50 ? `all-in ${v}` : String(v)),
+        ),
+        h('span.dim', {}, `pays ${odds}×`),
+      );
+    renderStakes();
     overlay.style.display = '';
     overlay.replaceChildren(
       h('div.box', {},
-        h('h2', {}, 'Who wins? Call it.'),
-        h('div.dim.desc', {}, 'Same seed, same match, every time. Make your prediction, then watch the algorithms think.'),
-        h('div.picks', {}, ...loaded.match.tanks.map((t, i) => h('button', { style: `border-color:${loaded!.meta[i].color};color:${loaded!.meta[i].color}`, onclick: () => { prediction = i; go(); } }, `${t.name}`))),
-        h('button.primary', { onclick: () => { prediction = null; go(); } }, 'Just watch ▶'),
+        h('h2.neon', {}, boss ? 'Titan or swarm? Bet on it.' : 'Who wins? Place your bet.'),
+        h('div.dim.desc', {}, 'Same seed, same match, every time. Read the chassis, the weapon, the map, then call it.'),
+        stakeRow,
+        h('div.picks', {}, ...L.match.tanks.map((t, i) => {
+          const spec = t.spec;
+          return h('button.pick', { style: `--c:${L.meta[i].color}`, onclick: () => { prediction = i; go(); } },
+            h('b', {}, t.name), h('span.small', {}, `${spec.name} · ${WEAPONS[spec.weapon].name} · ${Math.round(spec.maxHp)} HP`));
+        })),
+        h('button.primary', { onclick: () => { prediction = null; stake = 0; go(); } }, 'Just watch ▶'),
       ),
     );
     const go = () => {
+      if (stake > 0) setCoins(getCoins() - stake);
       overlay.style.display = 'none';
       playing = true;
     };
@@ -261,19 +317,35 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     if (!loaded) return;
     const r = loaded.result;
     const w = r.winner;
-    const called = prediction !== null && prediction !== undefined ? (prediction === w ? '✅ You called it!' : `❌ You picked ${loaded.match.tanks[prediction].name}.`) : '';
-    const title = w === null ? 'Draw!' : `${loaded.match.tanks[w].name} wins!`;
-    const sub = w === null ? 'Nobody survived, or HP was tied at the final whistle.' : r.reason === 'timeout' ? 'On remaining HP at the final whistle.' : 'Last tank standing.';
+    const boss = loaded.match.config.mode === 'boss';
+    let called = '';
+    if (prediction !== null && prediction !== undefined) {
+      const won = boss ? loaded.match.tanks[prediction].team === r.winnerTeam : prediction === w;
+      const odds = boss ? 2 : loaded.match.tanks.length;
+      if (won) {
+        if (stake > 0) setCoins(getCoins() + stake * odds);
+        called = `✅ You called it!${stake ? ` +${stake * odds} 🪙` : ''}`;
+      } else called = `❌ You picked ${loaded.match.tanks[prediction].name}.${stake ? ` −${stake} 🪙` : ''}`;
+      if (getCoins() <= 0) {
+        setCoins(100);
+        called += ' Bankrupt: the house spots you 100 🪙.';
+      }
+      called += ` Wallet: ${getCoins()} 🪙`;
+      prediction = undefined;
+      stake = 0;
+    }
+    const title = w === null ? 'Draw!' : boss ? (r.winnerTeam === 0 ? `The Titan ${loaded.match.tanks[w].name} survives!` : 'The swarm brings down the Titan!') : `${loaded.match.tanks[w].name} wins!`;
+    const sub = w === null ? 'Nobody survived, or HP was tied at the final whistle.' : r.reason === 'hill' ? 'King of the Hill: held the centre long enough.' : r.reason === 'timeout' ? 'On remaining HP at the final whistle.' : 'Last tank standing.';
     overlay.style.display = '';
     overlay.replaceChildren(
       h('div.box', {},
-        h('h2', { style: w !== null ? `color:${loaded.meta[w].color}` : '' }, title),
+        h('h2.neon', { style: w !== null ? `color:${loaded.meta[w].color};--c:${loaded.meta[w].color}` : '' }, title),
         h('div.dim', {}, sub),
         called ? h('div', { style: 'margin-top:8px;font-weight:600' }, called) : null,
         h('div.dim.mono', { style: 'margin-top:8px;font-size:12px' }, `seed ${r.seed} · ${clock(r.ticks)} · state hash ${r.hash}`),
         h('div.picks', {},
           h('button', { onclick: () => { overlay.style.display = 'none'; playHighlight(0); } }, '⭐ Replay key moments'),
-          h('button', { onclick: () => { overlay.style.display = 'none'; seek(0); playing = true; } }, '↺ Watch again'),
+          h('button', { onclick: () => { overlay.style.display = 'none'; if (killcam) killcam.done = false; seek(0); playing = true; } }, '↺ Watch again'),
           h('button.primary', { onclick: () => { seedInput.value = String(Math.floor(Math.random() * 1e6)); start(); } }, 'Rematch on a new map'),
         ),
         h('button.close', { title: 'Close', 'aria-label': 'Close', onclick: () => (overlay.style.display = 'none') }, '✕'),
@@ -302,6 +374,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     if (!loaded) return;
     index = Math.max(0, Math.min(loaded.frames.length - 1, Math.round(i)));
     acc = 0;
+    if (killcam && loaded.frames[index].tick < killcam.from) killcam.done = false;
     draw();
   }
 
@@ -325,12 +398,17 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   function loop(now: number) {
     const dt = Math.min(100, now - last);
     last = now;
-    if (loaded && playing) {
-      acc += (dt / 1000) * 30 * speed;
+    if (loaded && playing && now >= holdUntil) {
+      let sp = speed;
+      const tick = loaded.frames[index].tick;
+      const kc = killcam && motion && !killcam.done && slowmoUntil === null && tick >= killcam.from && tick < killcam.to ? killcam : null;
+      if (kc) sp = Math.min(sp, 0.2);
+      acc += (dt / 1000) * 30 * sp;
       const steps = Math.floor(acc);
       if (steps > 0) {
         acc -= steps;
         index = Math.min(loaded.frames.length - 1, index + steps);
+        if (killcam && loaded.frames[index].tick >= killcam.to) killcam.done = true;
         if (slowmoUntil !== null && loaded.frames[index].tick >= slowmoUntil) {
           slowmoUntil = null;
           speed = 1;
@@ -339,13 +417,20 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
         }
         if (index >= loaded.frames.length - 1) {
           playing = false;
+          if (killcam) killcam.done = true;
           showResult();
         }
-        draw();
       }
+      draw();
+      const hs = renderer.takeHitStop();
+      if (hs && motion && speed <= 2) holdUntil = now + hs;
+    } else if (loaded && motion && now - lastPaint > 33) {
+      // Paused: keep particles/smoke settling and the camera easing (render-only).
+      draw();
     }
     raf = requestAnimationFrame(loop);
   }
+  let lastPaint = 0;
 
   function draw() {
     if (!loaded) return;
@@ -358,10 +443,22 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
         renderHighlights();
       }
     }
-    renderer.draw(loaded.match.map, loaded.frames, index, loaded.meta, opts, focus);
+    const now = performance.now();
+    const tdt = index !== lastDrawIndex || acc !== lastDrawAcc ? Math.max(0, index - lastDrawIndex + acc - lastDrawAcc) : 0;
+    lastDrawIndex = index;
+    lastDrawAcc = acc;
+    lastPaint = now;
+    const kc = killcam && motion && !killcam.done && f.tick >= killcam.from && f.tick < killcam.to ? killcam : null;
+    renderer.draw(loaded.match.map, loaded.frames, index, loaded.meta, opts, focus, {
+      dt: playing ? Math.min(8, tdt) : 0,
+      alpha: playing && speed < 1 ? acc : kc ? acc : 0,
+      motion,
+      camera: kc ? { x: kc.x, y: kc.y, zoom: 1.9 } : null,
+    });
     scrub.value = String(index);
     playBtn.textContent = playing ? '⏸' : '▶';
     clockEl.textContent = `${clock(f.tick)} / ${clock(loaded.result.ticks)}`;
+    stage.classList.toggle('killcam', !!kc);
     updateMinds(f);
     renderFeed(f.tick);
   }
@@ -377,8 +474,19 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
       const intent = h('div.intent');
       const body = h('div');
       const stats = h('div.stats');
+      const spec = t.spec;
+      const w = WEAPONS[spec.weapon];
+      const kit = h('div.kit', { title: w.blurb },
+        h('span', {}, `${spec.name}${t.boss ? ' 👑' : ''}`),
+        h('span', {}, `⚔ ${w.name}`),
+        h('span', {}, `♥ ${Math.round(spec.maxHp)}`),
+        h('span', {}, `⚡ ${(spec.maxSpeed * 30).toFixed(1)} t/s`),
+        spec.armor ? h('span', {}, `⛨ ${Math.round(spec.armor * 100)}%`) : null,
+        h('span', {}, `⌀ ${(spec.radius * 2).toFixed(2)}`),
+      );
       const root = h('div.mind', { style: `--c:${m.color}`, role: 'button', tabindex: 0, 'aria-label': `Focus ${t.name}`, onclick: () => setFocus(focus === i ? null : i), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') setFocus(focus === i ? null : i); } },
         h('div.head', {}, h('span.name', {}, t.name), h('span.algo', {}, m.algorithm), badge),
+        kit,
         h('div.hp', {}, hp),
         intent,
         body,
@@ -392,12 +500,13 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
         root.classList.toggle('focus', focus === i);
         root.classList.toggle('dead', !tv.alive);
         if (tv.hp !== lastHp) {
-          hp.style.width = `${Math.max(0, tv.hp)}%`;
+          hp.style.width = `${Math.max(0, (100 * tv.hp) / tv.spec.maxHp)}%`;
           lastHp = tv.hp;
         }
         const th = f.thoughts[i];
         const s = statsAt(f.tick, i);
-        stats.textContent = `HP ${Math.ceil(tv.hp)} · shots ${s.shots} · hits ${s.hits} · kills ${s.kills}`;
+        stats.textContent = `HP ${Math.ceil(tv.hp)} · shots ${s.shots} · hits ${s.hits} · kills ${s.kills}${f.hill ? ` · hill ${(tv.score / 30).toFixed(1)}s` : ''}`;
+        root.classList.toggle('jammed', tv.jammed > 0);
         if (th === lastThought && tv.alive === lastAlive) return;
         lastThought = th;
         lastAlive = tv.alive;
@@ -534,6 +643,10 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
 export function renderThoughtDetails(th: Thought | null): HTMLElement[] {
   if (!th) return [];
   const out: HTMLElement[] = [];
+  if (th.tree?.length) {
+    out.push(h('div.section-label', {}, 'Minimax tree (my move → their worst reply)'));
+    out.push(h('div.tree', { html: treeSvg(th.tree) }));
+  }
   if (th.fsm) {
     out.push(h('div.section-label', {}, 'State machine'));
     out.push(h('div.fsm', {}, ...th.fsm.states.map((s) => h(`span${s === th.fsm!.current ? '.on' : ''}`, {}, s))));
@@ -595,4 +708,34 @@ function optionsTitle(th: Thought): string {
       if (th.gauges) return 'Utility of each behaviour';
       return 'Options considered';
   }
+}
+
+/** Oracle's search tree as a tiny SVG: root → my moves → their replies, leaves coloured by value. */
+function treeSvg(tree: NonNullable<Thought['tree']>): string {
+  const W = 300;
+  const H = 92;
+  const all = tree.flatMap((n) => n.replies.map((r) => r.score));
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const col = (v: number) => {
+    const k = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+    return `hsl(${Math.round(k * 120)},100%,55%)`;
+  };
+  const leafN = tree.reduce((a, n) => a + n.replies.length, 0) || 1;
+  const parts: string[] = [];
+  const rx = W / 2;
+  let li = 0;
+  tree.forEach((n, i) => {
+    const cx = ((i + 0.5) / tree.length) * W;
+    parts.push(`<line x1="${rx}" y1="8" x2="${cx}" y2="40" stroke="${n.chosen ? 'var(--c)' : '#ffffff30'}" stroke-width="${n.chosen ? 2.5 : 1}"/>`);
+    for (const r of n.replies) {
+      const lx = ((li++ + 0.5) / leafN) * W;
+      parts.push(`<line x1="${cx}" y1="40" x2="${lx}" y2="76" stroke="${r.worst ? '#ff3131' : '#ffffff18'}" stroke-width="${r.worst ? 1.6 : 1}"/>`);
+      parts.push(`<circle cx="${lx}" cy="78" r="${r.worst ? 3.6 : 2.4}" fill="${col(r.score)}"><title>${esc(n.label)} → ${esc(r.label)}: ${r.score.toFixed(2)}</title></circle>`);
+    }
+    parts.push(`<circle cx="${cx}" cy="40" r="${n.chosen ? 6 : 4}" fill="${n.chosen ? 'var(--c)' : '#2a2140'}" stroke="var(--c)"><title>${esc(n.label)}: worst case ${n.score.toFixed(2)}</title></circle>`);
+    parts.push(`<text x="${cx}" y="${n.chosen ? 28 : 30}" fill="${n.chosen ? '#fff' : '#9d8fc0'}" font-size="9" text-anchor="middle">${esc(n.label)}</text>`);
+  });
+  parts.push(`<circle cx="${rx}" cy="8" r="5" fill="#fff"/>`);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Minimax tree">${parts.join('')}</svg>`;
 }
