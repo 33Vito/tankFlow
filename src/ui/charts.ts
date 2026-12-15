@@ -11,6 +11,15 @@ const dot = (s: Species) => `<i style="background:${s.color}"></i>`
 const legend = (pop: Species[]) =>
   pop.map((s) => `<span title="${s.name}">${dot(s)}${short(s)} <b>${pct(s.share)}</b></span>`).join('')
 
+export function ticks(end: number) {
+  const axis = $('#axis')
+  const count = Math.max(1, Math.min(8, Math.floor(axis.clientWidth / 42), end))
+  axis.innerHTML = Array.from({ length: end ? count + 1 : 1 }, (_, k) => {
+    const i = Math.round((k * end) / count)
+    return `<span class="xlabel" style="left:${end ? (100 * i) / end : 0}%">${i}</span>`
+  }).join('')
+}
+
 export function area(history: Species[][], shocks: Shock[]) {
   const end = history.length - 1
   const all = new Map(history.flat().map((s) => [s.id, s]))
@@ -43,10 +52,6 @@ export function area(history: Species[][], shocks: Shock[]) {
       <path d="${top + bottom}Z" fill="url(#fill-${s.id})"><title>${s.name}</title></path>
       <path d="${top}" stroke="${s.color}" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/>`
   }
-  const interval = Math.max(1, Math.ceil(end / 8))
-  const ticks = Array.from({ length: end + 1 }, (_, i) => i).filter(
-    (i) => i === end || (i % interval === 0 && end - i >= interval * 0.7),
-  )
   const markers = [...new Set(shocks.filter((s) => s.generation <= end).map((s) => s.generation))].map(
     (g) =>
       `<div class="marker" style="left:${x(g) / 10}%" title="${shocks
@@ -57,30 +62,51 @@ export function area(history: Species[][], shocks: Shock[]) {
   const plot = $('#plot')
   plot.innerHTML = `<svg role="img" aria-label="Population shares through generation ${end}" preserveAspectRatio="none" viewBox="0 0 1000 200">${shapes}</svg>
     ${[0, 25, 50, 75, 100].map((n) => `<div class="gridline" style="bottom:${n}%"><span>${n}%</span></div>`).join('')}
-    ${ticks.map((i) => `<span class="xlabel" style="left:${end ? x(i) / 10 : 0}%">${i}</span>`).join('')}
+    <div id="axis"></div>
     ${markers.join('')}<div id="cursor" hidden><div class="key"></div></div>`
-  $('#legend').innerHTML = legend(history.at(-1)!)
-  plot.onpointermove = (e) => {
-    const i = Math.max(
-      0,
-      Math.min(end, Math.round(((e.clientX - plot.getBoundingClientRect().left) / plot.clientWidth) * end)),
-    )
-    const cursor = $('#cursor')
-    cursor.hidden = false
+  ticks(end)
+  const key = $('#legend')
+  const cursor = $('#cursor')
+  function inspect(i?: number) {
+    cursor.hidden = i === undefined
+    if (i === undefined) {
+      delete plot.dataset.selected
+      key.innerHTML = legend(history[end])
+      return
+    }
     cursor.style.left = (end ? x(i) / 10 : 0) + '%'
-    cursor.classList.toggle('flip', i > end / 2)
-    $('#cursor .key').innerHTML =
-      '<b>Generation ' +
-      i +
-      '</b>' +
-      legend(history[i]) +
-      shocks
-        .filter((s) => s.generation === i)
-        .map((s) => '<b>⚡ ' + s.key + ' ' + s.value + '</b>')
-        .join('')
+    const changes = shocks
+      .filter((s) => s.generation === i)
+      .map((s) => ' · ⚡ ' + s.key + ' ' + s.value)
+      .join('')
+    const details = '<b>Generation ' + i + changes + '</b>' + legend(history[i])
+    if (plot.dataset.selected) {
+      // Put touch details below the plot so a finger never covers the values.
+      $('#cursor .key').hidden = true
+      key.innerHTML = '<button id="latest">Live shares</button>' + details
+      $('#latest').onclick = () => inspect()
+    } else {
+      cursor.classList.toggle('flip', i > end / 2)
+      $('#cursor .key').hidden = false
+      $('#cursor .key').innerHTML = details
+    }
+  }
+  function at(e: MouseEvent) {
+    const rect = plot.getBoundingClientRect()
+    return Math.max(0, Math.min(end, Math.round(((e.clientX - rect.left) / rect.width) * end)))
+  }
+  const selected = Number(plot.dataset.selected)
+  inspect(end > 0 && selected <= end ? selected : undefined)
+  plot.onclick = (e) => {
+    const i = at(e)
+    plot.dataset.selected = String(i)
+    inspect(i)
+  }
+  plot.onpointermove = (e) => {
+    if (e.pointerType === 'mouse' && !plot.dataset.selected) inspect(at(e))
   }
   plot.onpointerleave = () => {
-    $('#cursor').hidden = true
+    if (!plot.dataset.selected) inspect()
   }
 }
 
@@ -107,7 +133,7 @@ export function matrix(r: Generation) {
                 pct(v) +
                 ' over ' +
                 r.counts[i][j] +
-                ' duel(s)'
+                (r.counts[i][j] === 1 ? ' duel' : ' duels')
               return `<button data-cell="${i},${j}" title="${title}" aria-label="Play ${title}"
         ><svg aria-hidden="true"><rect width="100%" height="100%" rx="5" style="fill:color-mix(in srgb,${tint} ${Math.abs(v - 0.5) * 142}%,#232e40)"/>
         <text x="50%" y="50%" text-anchor="middle" dy=".35em" fill="${v > 0.86 ? '#071920' : '#fff'}">${Math.round(v * 100)}</text></svg></button>`
@@ -123,13 +149,13 @@ export function fitness(r: Generation, previous: Species[]) {
     .sort((a, b) => b.f - a.f)
     .map(({ s, f }) => {
       const delta = share(r.population, s.id) - share(previous, s.id)
-      return `<div style="--team:${s.color}" title="${s.name} · fitness ${pct(f)}">
+      return `<button style="--team:${s.color}" title="${s.name} · fitness ${pct(f)}">
       <span>${icon(s.base)}${short(s)}</span><svg class="bar" aria-hidden="true">
         <rect width="100%" y="5" height="10" rx="3" fill="#253041"/>
         <rect width="${f * 100}%" y="5" height="10" rx="3" fill="${s.color}"/>
         <line x1="50%" x2="50%" y2="20" stroke="#ffffff90" stroke-dasharray="3 2"/>
       </svg>
-      <b>${f.toFixed(2)}</b><em class="${delta >= 0 ? 'gain' : 'loss'}">${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}</em></div>`
+      <b>${f.toFixed(2)}</b><em class="${delta >= 0 ? 'gain' : 'loss'}">${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}</em></button>`
     })
     .join('')
 }

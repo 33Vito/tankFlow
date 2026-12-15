@@ -49,6 +49,7 @@ Object.defineProperty(window, '__tankflow', {
     const state = mode === 'ecology' ? eco.state : current().state
     return {
       ...eco.snapshot,
+      seed: mode === 'ecology' ? eco.seed : current().log.seed,
       tick: state?.tick ?? 0,
       state,
       winner: state?.winner ?? null,
@@ -126,6 +127,7 @@ function changeMode(next: string) {
     } else replay = new Replay(match.log)
   }
   if (mode === 'arena') resume = playing
+  if (mode !== next) window.scrollTo(0, 0)
   mode = next
   playing = next === 'arena' ? resume : next === 'replay'
   for (const id of ['ecology', 'tournament', 'lab', 'learn', 'broadcast']) {
@@ -339,6 +341,18 @@ window.addEventListener('keydown', (e) => {
     seek(replay!.state.tick + (k === 'arrowleft' ? -1 : 1))
 })
 window.addEventListener('hashchange', () => location.reload())
+
+// Repaint even while paused. Only the animation clock may advance a match.
+function redraw() {
+  if (mode === 'ecology') eco.redraw()
+  else if (!$('#broadcast').hidden) view.draw(current().state, mind, follow, 0)
+}
+const observer = new ResizeObserver(redraw)
+for (const canvas of document.querySelectorAll('canvas')) observer.observe(canvas)
+window.addEventListener('resize', redraw)
+window.addEventListener('orientationchange', redraw)
+window.visualViewport?.addEventListener('resize', redraw)
+screen.orientation?.addEventListener('change', redraw)
 
 let last = performance.now(),
   debt = 0

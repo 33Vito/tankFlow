@@ -152,20 +152,23 @@ export class Broadcast {
   }
   draw(s: State, xray: boolean, follow: boolean, dt: number) {
     const canvas = this.canvas
-    const scale = (Math.min(2.5, devicePixelRatio * 1.35) * canvas.clientWidth) / W
-    if (!scale) return
-    if (canvas.width !== Math.round(W * scale)) {
-      canvas.width = Math.round(W * scale)
-      canvas.height = Math.round(H * scale)
-    }
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const dpr = Math.min(3, window.devicePixelRatio)
+    const width = Math.round(rect.width * dpr)
+    const height = Math.round(rect.height * dpr)
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    // The reel can have a different aspect ratio from the arena.
+    const scale = Math.min(width / W, height / H)
     const c = canvas.getContext('2d')!
     const camera = this.camera
     camera.update(s.tanks, follow, dt)
-    c.setTransform(scale, 0, 0, scale, 0, 0)
+    c.resetTransform()
     c.fillStyle = '#0c1320'
-    c.fillRect(0, 0, W + 1, H + 1)
-    c.translate(W / 2, H / 2)
-    c.scale(camera.zoom, camera.zoom)
+    c.fillRect(0, 0, width, height)
+    c.translate(width / 2, height / 2)
+    c.scale(scale * camera.zoom, scale * camera.zoom)
     c.translate(-camera.x, -camera.y)
     floor(c)
     if (xray) heatmap(c, s)
@@ -196,7 +199,7 @@ export class Broadcast {
       c.globalAlpha = 1
     }
     const positions: Point[] = []
-    const textScale = Math.min(1.85, Math.max(1, 870 / (canvas.clientWidth * camera.zoom)))
+    const textScale = Math.min(2.35, Math.max(1, (0.86 * dpr) / (scale * camera.zoom)))
     for (const t of alive)
       label(
         c,

@@ -1,10 +1,13 @@
+import TournamentWorker from './tournament.worker.ts?worker'
+import { tryWorker } from './worker.ts'
+import { runGeneration } from './generation.ts'
 import { builtins, custom } from '../brains/registry.ts'
 import { levers, parseShocks, rulesAt } from '../ecology/index.ts'
 import type { Generation, Shock } from '../ecology/index.ts'
 import type { Moment } from '../ecology/events.ts'
 import type { Duel } from '../ecology/payoff.ts'
 import { brier, founders, growth } from '../ecology/population.ts'
-import { area, feed, fitness, genomes, matrix, simplex } from './charts.ts'
+import { area, feed, fitness, genomes, matrix, simplex, ticks } from './charts.ts'
 import { $, button } from './layout.ts'
 import { icon } from './icons.ts'
 import { reel, reelMarkup } from './reel.ts'
@@ -47,7 +50,7 @@ const markup = `
     <article class="panel" id="gene-table"><h2>${icon('lab')}Species genomes<small>Current population</small></h2>
       <div><table><thead><tr><th>Species</th><th>Share</th><th>Aggression</th><th>Ricochet</th><th>Caution</th><th>Discipline</th></tr></thead><tbody id="genes"></tbody></table></div>
     </article>
-    <article class="panel"><h2>${icon('simplex')}Simplex<small id="dominants"></small></h2><div id="triangle"></div></article>
+    <article class="panel" id="simplex"><h2>${icon('simplex')}Simplex<small id="dominants"></small></h2><div id="triangle"></div></article>
   </div>
   <dialog id="theater" aria-label="Duel replay"></dialog>
   <dialog id="policy"><form id="policy-form">
@@ -194,19 +197,26 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   function step() {
     if (busy || complete() || !active || section.querySelector('dialog[open]')) return
     busy = true
-    if (!worker) {
-      worker = new Worker(new URL('./tournament.worker.ts', import.meta.url), { type: 'module' })
-      worker.onmessage = ({ data }) => (data.error ? fail(data.error) : accept(data))
-      worker.onerror = () => fail('Generation interrupted')
+    const request = {
+      job: { seed, generation: generation() + 1, history: history.slice(-32), shocks, upsetRecord },
+      source,
     }
+    worker ??= tryWorker(TournamentWorker)
+    if (!worker) {
+      try {
+        accept(runGeneration(request))
+      } catch (error) {
+        fail(String(error))
+      }
+      return
+    }
+    worker.onmessage = ({ data }) => (data.error ? fail(data.error) : accept(data))
+    worker.onerror = () => fail('Generation interrupted')
     watchdog = window.setTimeout(
       () => fail('Generation timed out. Check Lab code or start a new season.'),
       10000,
     )
-    worker.postMessage({
-      job: { seed, generation: generation() + 1, history: history.slice(-32), shocks, upsetRecord },
-      source,
-    })
+    worker.postMessage(request)
   }
   function reset(code = source) {
     cancel()
@@ -320,17 +330,22 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     cancel()
     clip.open(records.get(n)!, n - 1)
   }
+  $('#fitness').onclick = (e) => {
+    const row = (e.target as Element).closest('button')
+    if (row) toast(row.title)
+  }
   $('#matrix').onclick = (e) => {
     const cell = (e.target as Element).closest<HTMLElement>('[data-cell]')
     if (!cell || !result) return
     const [i, j] = cell.dataset.cell!.split(',').map(Number)
     cancel()
-    clip.open(result.representatives[i][j])
+    clip.open(result.representatives[i][j], result.generation - 1, cell.title)
   }
   $('#reel').addEventListener('click', () => {
     if ($<HTMLDialogElement>('#theater').open) cancel()
   })
   reset()
+  new ResizeObserver(() => ticks(generation())).observe($('#plot'))
   return {
     activate(on: boolean) {
       active = on
@@ -342,6 +357,9 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     },
     get custom() {
       return !!source
+    },
+    get seed() {
+      return seed
     },
     get snapshot() {
       return {
@@ -358,5 +376,6 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     },
     url,
     draw: clip.draw,
+    redraw: clip.redraw,
   }
 }

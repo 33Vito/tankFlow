@@ -9,9 +9,10 @@ export const button = (id: string, symbol: string, title: string) =>
   `<button id="${id}" class="square" aria-label="${title}" title="${title}">${icon(symbol)}</button>`
 
 export function layout() {
+  const logo = $<HTMLLinkElement>('link[rel="icon"]').href
   $('#app').innerHTML = `
   <header><div class="wrap">
-    <div class="brand"><img src="./tank.svg" alt="">tank<span>Flow</span></div>
+    <div class="brand"><img src="${logo}" alt="">tank<span>Flow</span></div>
     <nav>${modes.map((m) => `<button data-mode="${m}">${icon(m)}${m === 'ecology' ? 'Ecosystem' : m}</button>`).join('')}</nav>
     <div class="tools">${button('audio', 'muted', 'Enable sound')}<button id="share">${icon('share')} Share</button></div>
   </div></header>
@@ -56,13 +57,13 @@ export function layout() {
     <section id="lab" hidden><div class="heading"><h1>Strategy Lab</h1>
       <button id="enter" class="primary">${icon('ecology')} Enter ecosystem</button><button id="fight" class="primary">${icon('play')} Load & fight</button></div>
       <div class="columns"><article class="panel"><h2>${icon('custom')} My Brain <button id="reset">Restore template</button></h2>
-      <textarea spellcheck="false" aria-label="JavaScript brain"></textarea><p id="error" role="alert"></p></article>
+      <textarea spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="JavaScript brain"></textarea><p id="error" role="alert"></p></article>
       <article class="panel instructions"><h2>${icon('lab')} Brain API</h2>
         <p>Write the body of <code>think(o, memory, helpers)</code>. Each decision lasts six ticks, or 100 ms of match time.</p>
         <p><code>o</code> contains self, enemies, maze, bullets, seed and tick. Save state on <code>memory</code> between decisions.</p>
         <p>Return throttle and turn from −1 to 1, a boolean fire command and a thought. Thought data is retained for compatibility and stays off the field.</p>
         <p>Enter ecosystem starts a fresh population with your code. Load & fight enters My Brain against your selected rivals, up to four. Use Match setup to change the lineup.</p>
-        <p class="warning">Only run code you trust. JavaScript runs locally via new Function in a worker with network access. It can read origin data. The 12 ms budget and a termination timer are performance guards, not security boundaries. Code stays out of shared links.</p>
+        <p class="warning">Only run code you trust. JavaScript runs locally with network and origin access. If workers are unavailable it runs on the page, where an infinite loop can freeze the app. Code stays out of shared links.</p>
       </article></div>
     </section>
     <section id="learn" hidden><div class="heading"><h1>Strategy Ecology</h1><button id="back" class="primary">Watch ecosystem ${icon('arrow')}</button></div>

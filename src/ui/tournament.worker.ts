@@ -1,13 +1,11 @@
-import { builtins, custom } from '../brains/registry.ts'
-import { compile } from '../brains/user.ts'
+import { builtins } from '../brains/registry.ts'
 import { roundRobin } from '../engine/tournament.ts'
-import { evolve } from '../ecology/index.ts'
+import { runGeneration } from './generation.ts'
 
 self.onmessage = ({ data }) => {
   if (data.job) {
     try {
-      const brains = data.source ? [...builtins, { ...custom, think: compile(data.source) }] : builtins
-      self.postMessage(evolve(data.job, brains))
+      self.postMessage(runGeneration(data))
     } catch (error) {
       self.postMessage({ error: String(error) })
     }

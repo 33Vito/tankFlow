@@ -598,6 +598,8 @@ button.primary {
 dialog {
   color: var(--text);
   width: min(425px, 95%);
+  max-height: 92dvh;
+  overflow-y: auto;
   padding: 24px;
 }
 dialog::backdrop {
@@ -701,6 +703,9 @@ code {
 #error {
   color: #ffbd67;
 }
+#error {
+  overflow-wrap: anywhere;
+}
 #error:empty {
   display: none;
 }
@@ -730,8 +735,11 @@ th:first-child {
 }
 #games button {
   width: 100%;
+  white-space: normal;
   font-size: 13px;
-  height: 54px;
+  min-height: 54px;
+  height: auto;
+  padding-block: 6px;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
 }
@@ -879,9 +887,6 @@ th:first-child {
   aside {
     gap: 14px;
   }
-  .columns {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 1020px) {
   .tools {
@@ -895,15 +900,20 @@ th:first-child {
     font-size: 25px;
   }
   .stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 270px;
   }
-  aside {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  .columns {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
   }
-  .events {
-    height: 100%;
-    max-height: 355px;
+  th, td, th:first-child, td:first-child {
+    padding: 15px 5px;
+    font-size: 12px;
+  }
+  #games button {
+    font-size: 12px;
+    padding-inline: 8px;
+    gap: 6px;
   }
   .shortcuts {
     display: none;
@@ -913,21 +923,6 @@ th:first-child {
   }
 }
 @media (max-width: 920px) {
-  header .wrap {
-    flex-wrap: wrap;
-    height: auto;
-    padding-top: 12px;
-    gap: 7px;
-  }
-  nav {
-    order: 3;
-    height: 46px;
-    width: 100%;
-    justify-content: space-between;
-  }
-  nav button {
-    padding: 0 6px;
-  }
   .heading {
     flex-wrap: wrap;
     gap: 12px;
@@ -941,17 +936,17 @@ th:first-child {
   }
   .seed,
   #setup {
-    height: 36px;
     font-size: 12px;
   }
 }
 @media (max-width: 760px) {
+  .stage,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .settings {
     width: 100%;
     justify-content: space-between;
-  }
-  aside {
-    display: flex;
   }
   .events {
     height: auto;
@@ -961,7 +956,6 @@ th:first-child {
     margin-left: 0;
   }
   #share {
-    height: 35px;
     font-size: 13px;
   }
   #timer {
@@ -970,9 +964,6 @@ th:first-child {
     gap: 4px;
     border: 0;
     padding: 0;
-  }
-  .brand img {
-    width: 36px;
   }
   #status {
     font-size: 10px;
@@ -1005,24 +996,11 @@ th:first-child {
   }
 }
 @media (max-width: 540px) {
-  nav button {
-    font-size: 12px;
-    flex-direction: column;
-    gap: 4px;
-    padding: 0 3px;
-  }
-  nav {
-    height: 55px;
-  }
   .heading {
     gap: 10px;
   }
   h1 {
     font-size: clamp(19px, 5.6vw, 26px);
-  }
-  .seed,
-  #setup {
-    height: 33px;
   }
   .seed b {
     padding-right: 0;
@@ -1044,45 +1022,187 @@ th:first-child {
   #games svg {
     display: none;
   }
-  .columns {
-    grid-template-columns: minmax(0, 1fr);
+  .settings {
+    flex-wrap: wrap;
+  }
+  #banner > div {
+    padding: 6px 20px;
+  }
+}
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+button, select, input, label, #reel canvas, #plot {
+  touch-action: manipulation;
+}
+input[type='range'] {
+  touch-action: pan-y;
+}
+#toast {
+  pointer-events: none;
+  width: max-content;
+  max-width: 92%;
+}
+@media (max-width: 1200px), (any-pointer: coarse) {
+  button, input, select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  textarea, input[type='number'], dialog select {
+    font-size: 16px;
+  }
+  textarea {
+    padding: 14px;
+    min-height: min(55dvh, 480px);
+  }
+  dialog {
+    padding: 16px;
+  }
+  dialog .heading, #theater h2 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+  dialog label {
+    padding: 4px 0;
+  }
+  dialog input[type='number'], dialog select {
+    max-width: 55%;
+  }
+  #levers input[type='number'] {
+    width: 90px;
+  }
+  input[type='checkbox'] {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    cursor: pointer;
+  }
+  input[type='checkbox']::before {
+    content: '';
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+    border: 1px solid #657997;
+    text-align: center;
+    color: #111b09;
+  }
+  input[type='checkbox']:checked::before {
+    content: '✓';
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  #config label {
+    gap: 6px;
+  }
+  #config small {
+    text-align: right;
+  }
+  .seed {
+    height: 46px;
   }
   .controls {
-    display: grid;
-    grid-template-columns: 40px 80px 1fr auto;
     gap: 6px;
-    padding: 10px;
+    padding: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   #speed {
-    grid-column: 2/5;
-    grid-row: 1;
-    justify-self: end;
-  }
-  #restart {
-    grid-area: 1/2;
-    justify-self: start;
+    padding: 2px;
+    gap: 1px;
   }
   #speed button {
-    width: clamp(29px, 10vw, 48px);
+    width: 44px;
   }
-  #mind {
-    grid-column: 1/3;
-    justify-self: start;
-  }
-  #follow {
-    justify-self: end;
-  }
-  #mind,
-  #follow {
-    font-size: 12px;
-    padding: 0;
-    gap: 5px;
-  }
-  #fullscreen {
-    width: 30px;
-  }
-  #play,
   #restart {
-    width: 37px;
+    margin: 0;
+  }
+  .screen:fullscreen .field {
+    width: min(100%, calc((100dvh - 186px) * 1.664));
+  }
+  @container (max-width: 640px) {
+    .controls {
+      display: grid;
+      grid-template-columns: 44px 44px 1fr 44px;
+      gap: 4px 2px;
+      padding: 6px 4px;
+    }
+    #speed {
+      grid-column: 3 / 5;
+      margin: 0;
+      justify-self: end;
+    }
+    #mind {
+      grid-column: span 2;
+    }
+    #mind, #follow {
+      padding: 0;
+      gap: 4px;
+      font-size: 12px;
+    }
+    #fullscreen {
+      padding: 0;
+    }
+  }
+}
+@media (min-width: 761px) and (max-width: 1200px) {
+  header .wrap {
+    height: 62px;
+  }
+  .guides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
+  nav button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .brand img {
+    width: 34px;
+  }
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+  body {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+  header .wrap {
+    height: auto;
+    padding-block: 6px;
+  }
+  nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    background: #0d131d;
+    border-top: 1px solid var(--line);
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overflow-x: auto;
+  }
+  nav button {
+    flex: 1 0 auto;
+  }
+  nav button.active:after {
+    top: 0;
+    bottom: auto;
+  }
+  #toast {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  .columns h2 {
+    padding: 10px 12px;
+    font-size: 17px;
+  }
+  #reset {
+    padding: 0 10px;
   }
 }

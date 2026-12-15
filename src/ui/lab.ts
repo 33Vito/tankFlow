@@ -1,3 +1,6 @@
+import LabWorker from './lab.worker.ts?worker'
+import { tryWorker } from './worker.ts'
+import { compile } from '../brains/user.ts'
 import { idle } from '../brains/api.ts'
 import type { Decision, Observation } from '../brains/api.ts'
 
@@ -29,14 +32,17 @@ return {
 }`
 
 export class LabRunner {
-  private worker = new Worker(new URL('./lab.worker.ts', import.meta.url), { type: 'module' })
+  private worker = tryWorker(LabWorker)
+  private think?: ReturnType<typeof compile>
+  private memory = {}
   private failed = false
   stop() {
     this.failed = true
-    this.worker.terminate()
+    this.worker?.terminate()
   }
 
   private request(data: string | Observation, timeout: number) {
+    const worker = this.worker!
     return new Promise<{ decision: Decision; ready: boolean }>((resolve, reject) => {
       const fail = (error: string) => {
         clearTimeout(timer)
@@ -44,22 +50,24 @@ export class LabRunner {
         reject(Error(error))
       }
       const timer = setTimeout(() => fail('Worker timed out'), timeout)
-      this.worker.onerror = () => fail('Worker error')
-      this.worker.onmessage = ({ data }) => {
+      worker.onerror = () => fail('Worker error')
+      worker.onmessage = ({ data }) => {
         clearTimeout(timer)
         if (data.error) fail(data.error)
         else resolve(data)
       }
-      this.worker.postMessage(data)
+      worker.postMessage(data)
     })
   }
 
   async load(source: string) {
-    await this.request(source, 3000)
+    if (this.worker) await this.request(source, 3000)
+    else this.think = compile(source)
   }
   async decide(o: Observation) {
     if (this.failed) return idle('Worker stopped')
     try {
+      if (this.think) return this.think(o, this.memory)
       const { decision } = await this.request(o, 150)
       return decision ?? idle('Invalid reply')
     } catch {

@@ -1,10 +1,12 @@
+import TournamentWorker from './tournament.worker.ts?worker'
+import { tryWorker } from './worker.ts'
 import { brain, builtins } from '../brains/registry.ts'
-import type { Result } from '../engine/tournament.ts'
+import { roundRobin, type Result } from '../engine/tournament.ts'
 import type { Recording } from '../engine/match.ts'
 import { icon } from './icons.ts'
 
 const results: Result[] = []
-let worker: Worker | undefined
+let stop: (() => void) | undefined
 let total = 0
 export function tournament(getSeed: () => number, watch: (log: Recording) => void) {
   let seed = getSeed()
@@ -37,7 +39,7 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
       <b style="color:${winner ? brain(winner).color : 'inherit'}">${winner ? brain(winner).name : 'Draw'}</b>${icon('play')}</button>`,
         )
         .join('') || '<p>Record a league to watch its matches here.</p>'
-    form.querySelector('button')!.disabled = !!worker
+    form.querySelector('button')!.disabled = !!stop
   }
   games.onclick = (event) => {
     const el = (event.target as Element).closest<HTMLElement>('[data-game]')
@@ -49,22 +51,34 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
     const count = Number(section.querySelector('input')!.value)
     results.length = 0
     total = (count * builtins.length * (builtins.length - 1)) / 2
-    worker = new Worker(new URL('./tournament.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => {
-      results.push(data)
-      if (results.length === total) {
-        worker?.terminate()
-        worker = undefined
+    const worker = tryWorker(TournamentWorker)
+    function finish() {
+      stop?.()
+      stop = undefined
+    }
+    function accept(result: Result) {
+      results.push(result)
+      if (results.length === total) finish()
+      update()
+    }
+    if (worker) {
+      stop = () => worker.terminate()
+      worker.onmessage = ({ data }) => accept(data)
+      worker.onerror = () => {
+        finish()
+        update()
+        section.querySelector('#progress')!.textContent = 'League interrupted'
       }
-      update()
+      worker.postMessage({ count, seed })
+    } else {
+      // Yield between matches so navigation and cancellation stay responsive.
+      const matches = roundRobin(builtins, seed, count)
+      const timer = setInterval(() => {
+        const next = matches.next()
+        if (!next.done) accept(next.value)
+      }, 0)
+      stop = () => clearInterval(timer)
     }
-    worker.onerror = () => {
-      worker?.terminate()
-      worker = undefined
-      update()
-      section.querySelector('#progress')!.textContent = 'League interrupted'
-    }
-    worker.postMessage({ count, seed })
     update()
   }
   form.onsubmit = (e) => {
@@ -74,8 +88,7 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
   return {
     open() {
       if (seed !== getSeed()) {
-        worker?.terminate()
-        worker = undefined
+        stop?.()
         run()
       } else if (!total) run()
       else update()

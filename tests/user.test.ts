@@ -1,8 +1,8 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { compile } from '../src/brains/user.ts'
 import { builtins } from '../src/brains/registry.ts'
 import { Match } from '../src/engine/match.ts'
-import { template } from '../src/ui/lab.ts'
+import { LabRunner, template } from '../src/ui/lab.ts'
 
 test('the Lab accepts the documented template and idles on runtime errors', () => {
   const o = new Match(33, builtins).observe(0)
@@ -24,4 +24,29 @@ test('observations keep mutable state private', () => {
   expect(m.state.tanks[1].hp).toBeGreaterThan(0)
   expect(m.state.tanks[0].ammo).toBeGreaterThan(0)
   expect(() => obs.maze.links[0].pop()).toThrow()
+})
+
+test('Lab keeps strategy memory when worker construction is blocked', async () => {
+  vi.stubGlobal('Worker', class {
+    constructor() {
+      throw new Error('Workers unavailable')
+    }
+  })
+  try {
+    const runner = new LabRunner()
+    const o = new Match(33, builtins).observe(0)
+    await runner.load(`
+      memory.steps = (memory.steps ?? 0) + 1
+      return {
+        action: { throttle: 0, turn: 0, fire: false },
+        thought: { caption: String(memory.steps), overlays: [] }
+      }
+    `)
+    expect((await runner.decide(o)).thought.caption).toBe('1')
+    expect((await runner.decide(o)).thought.caption).toBe('2')
+    runner.stop()
+    expect((await runner.decide(o)).thought.caption).toBe('Worker stopped')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

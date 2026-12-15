@@ -20,6 +20,18 @@ Open the address printed by Vite. **Ecosystem** starts automatically with seed 1
 
 For static hosting, serve `dist/` over HTTP(S). Assets use relative paths. Inter and Space Grotesk ship locally with their licenses in `public/fonts/`.
 
+## Foldable support
+
+On a cover screen, use the bottom tabs to switch modes. Tap the population chart to inspect a generation and choose **Live shares** to return to the latest values. Swipe wide matrices and genome tables sideways. Tap a matrix cell to see its mean score and sample count, then drag the replay slider to seek.
+
+Unfold to see charts and replays beside the matrix and fitness, or the Arena beside its lineup and feed. Folding, unfolding and rotating preserve the current session while the page stays open.
+
+## Offline single-file build
+
+Run `npm run build:single`, then copy just `dist-single/index.html` to the device and open it directly in a browser. The file includes the scripts, styles, fonts, licenses, icon and workers. No server is needed. Hash options such as `#mode=arena&seed=42` work on the local file. Use `npm run build` for the usual relative-path site in `dist/`.
+
+If worker creation is blocked, the app runs jobs on the main thread. **Use only trusted Lab code.** In this fallback, a slow strategy can stall the page and an infinite loop cannot be interrupted by the worker timeout.
+
 ## Watch and intervene
 
 | Control | What happens |
@@ -88,7 +100,7 @@ return {
 - Memory is private to an individual and resets each match. Helpers include A* `pathfind(maze, start, goal)` and `raycast(start, angle, walls, bounces, length)`. Throttle and turn are clamped to [−1, 1]. Fire is boolean. Each decision lasts six 60 Hz ticks. The thought object remains part of the recording contract. The broadcast omits captions and plans.
 - Founders use the base policy unchanged. A mutant modifies the action with an aggression multiplier, optional ricochet search depth (0–3), a caution radius in world units and extra fire discipline in decision intervals. See [population.ts](src/ecology/population.ts). To add a built-in, export a Brain in `src/brains/`, register it in `registry.ts` and supply its icon in `src/ui/icons.ts`.
 
-**Run only trusted code.** Lab compiles with `new Function` in a worker. Code can access the network and worker-visible origin storage. Use a separate origin without sensitive data. Invalid decisions, throws and calls over 12 ms yield idle actions. A stalled Arena request times out after 150 ms. An ecology worker has a 10-second generation watchdog. These limits cannot isolate hostile code.
+**Run only trusted code.** Lab compiles with `new Function`, normally in a worker. Code can access the network and worker-visible origin storage. Use a separate origin without sensitive data. Invalid decisions, throws and calls over 12 ms yield idle actions. A stalled Arena request times out after 150 ms. An ecology worker has a 10-second generation watchdog. These limits cannot isolate hostile code.
 
 ## Reproducibility and links
 
@@ -101,7 +113,7 @@ Use **Share** to copy the starting configuration. A built-in season reproduces w
 
 Ecology accepts 1–500 generations and `slow`, `normal` or `fast`. Shocks use `key:value@generation` and persist until changed. The keys are `ammo` (1–4), `life` (45–360 ticks), `openness` (0–100%), `timer` (5–18 seconds) and `selfHit` (0 or 1). The starting settings are two shots, a 240-tick lifetime, 65% openness, a ten-second limit and self-hits enabled. Duels have no teammates, so friendly fire controls reflected self-hits. Arena accepts ordered built-in ids, numeric speeds, `follow` and the legacy `mind` flag for X-ray. Additional modes are `replay`, `tournament`, `lab` and `learn`.
 
-Read `window.__tankflow` for a current snapshot. It includes `mode`, `generation`, `shares` keyed by species id, `events`, `tick`, `winner`, `state` and playback flags. In Ecosystem the tick and winner refer to the displayed clip. A null winner can indicate ongoing play or a draw. Treat snapshots as read-only.
+Read `window.__tankflow` for a current snapshot. It includes `mode`, `seed`, `generation`, `shares` keyed by species id, `events`, `tick`, `winner`, `state` and playback flags. In Ecosystem the tick and winner refer to the displayed clip. A null winner can indicate ongoing play or a draw. Treat snapshots as read-only.
 
 ## Module map
 

@@ -18,6 +18,7 @@ export const reelMarkup = `
       <div id="clip-line"></div>
     </div>
     <div id="lower"><b id="clip-head">Scouting the opening duels…</b><span id="clip-why"></span></div>
+    <div id="cell-summary" hidden></div>
     <input type="range" aria-label="Highlight timeline" min="0" value="0" id="scrub">
   </div>`
 
@@ -46,6 +47,7 @@ export function reel() {
     replay = new Replay(recording(d))
     elapsed = 0
     slider.max = String(d.ticks)
+    $('#cell-summary').hidden = true
     $('#reel-name').textContent = game ? 'Matrix replay' : 'Highlight reel'
     $('#clip-gen').textContent = 'Gen ' + (i + 1)
     $('#clip-head').textContent = d.headline
@@ -108,10 +110,16 @@ export function reel() {
       if (!dialog.open && (!replay || index < 2 || replay.state.done)) select(archive.length - 1)
       $<HTMLButtonElement>('#later').disabled = index === archive.length - 1
     },
-    open(game: Duel, i?: number) {
-      select(i ?? archive.length - 1, game)
-      if (i !== undefined) $('#reel-name').textContent = 'Record upset'
+    open(game: Duel, i: number, summary?: string) {
+      select(i, game)
+      if (summary) {
+        $('#cell-summary').textContent = summary
+        $('#cell-summary').hidden = false
+      } else $('#reel-name').textContent = 'Record upset'
       expand()
+    },
+    redraw() {
+      if (replay) view.draw(replay.state, false, true, 0)
     },
     draw(dt: number) {
       if (!replay) return

@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:single": "tsc --noEmit && node scripts/single.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "tournament": "node --experimental-strip-types scripts/tournament.mjs"
+    "tournament": "node --experimental-strip-types scripts/tournament.mjs",
+    "build:preview": "npm run build:single && rm -rf preview && mkdir -p preview && cp dist-single/index.html preview/index.html"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
