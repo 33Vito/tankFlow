@@ -32,6 +32,26 @@ npm run evolve -- --gens 20                     # fresh maps each generation
 npm run evolve -- --gens 20 --fixed             # fixed training maps: watch it overfit
 ```
 
+## On your phone
+
+The whole app is one self-contained file, so it runs on a phone with no server and no network.
+
+1. Run `npm run build` (or get a copy of `dist/index.html` from someone who has).
+2. Copy `dist/index.html` to the phone: USB, a cloud drive, or email it to yourself. Then download it.
+3. Open it from the Files/Downloads app and choose your browser (Chrome works). The app runs offline.
+
+Alternatively, on the same Wi-Fi, run `npm run dev -- --host` and open the printed network URL.
+
+The layout is tuned for foldables and adapts live when you fold or unfold. A running match keeps its frame, focus and commentary:
+
+- **Folded / narrow (< 900 px)**: the arena fills the width. Under it are a scrubber, large transport buttons, and a tabbed panel (**Minds · Commentary · Moments**). Setup and overlay toggles collapse behind **⚙ Setup** and **👁**. Tap a tank to focus it: its mind card jumps to the top of the Minds tab. Long-press a lineup chip to add a clone.
+- **Unfolded (≈ 720–900 px)**: same, but with a bigger arena and two columns of mind cards. From 900 px the minds move into a side column; desktop (≥ 1200 px) keeps the original three-column layout.
+- The League tables and Lab charts scroll sideways inside their own cards when they don't fit.
+
+| Folded (384×854) | Unfolded (840×900) |
+|---|---|
+| <img src="docs/screenshot-fold-folded.png" width="260"> | <img src="docs/screenshot-fold-unfolded.png" width="420"> |
+
 ## Four modes
 
 | Mode | What you see | What it teaches |
@@ -165,4 +185,4 @@ Your `lessons` (`style`, `onKill`, `onDeath`, `onStuck`) are what the commentato
 - **Perfect information**: no fog of war yet; every brain sees everything (bullets included).
 - **Lab genomes** travel only via the URL; there is no gallery or persistence.
 - **Commentary** is template-based English only (deterministic by design; an LLM caster is a roadmap item).
-- The UI is desktop-first; it reflows on narrow screens but isn't tuned for phones.
+- **Phones**: verified in headless Chromium with touch emulation (360–915 px wide, fold/unfold resize), not yet on a physical foldable. Landscape on the folded cover screen works, but the arena is small. Long-press-to-clone depends on the browser firing `contextmenu` on long-press (Chrome on Android does).
