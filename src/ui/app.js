@@ -87,6 +87,10 @@ function initApp() {
   const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 
   // Header controls
+  const topbarEl = /** @type {HTMLElement | null} */ (document.querySelector('.topbar'));
+  const settingsToggleBtn = /** @type {HTMLButtonElement | null} */ (
+    document.getElementById('settings-toggle-btn')
+  );
   const mapSelect = /** @type {HTMLSelectElement} */ (document.getElementById('map-select'));
   const seedInput = /** @type {HTMLInputElement} */ (document.getElementById('seed-input'));
   const fogSelect = /** @type {HTMLSelectElement} */ (document.getElementById('fog-select'));
@@ -255,6 +259,17 @@ function initApp() {
     rosterToggleBtn.textContent = `Roster (${selectedRoster.length})`;
   }
 
+  // --- Settings Disclosure (Compact Mobile / Short-Landscape Topbar) ---
+  function setSettingsOpen(open) {
+    if (!topbarEl || !settingsToggleBtn) return;
+    topbarEl.classList.toggle('is-settings-open', open);
+    settingsToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) {
+      rosterPopover.hidden = true;
+    }
+    renderer.resize();
+  }
+
   // --- Tab Switching ---
   function switchTab(nextTab) {
     activeTab = nextTab;
@@ -266,6 +281,9 @@ function initApp() {
     for (const panel of tabPanels) {
       const id = panel.getAttribute('data-tab-panel');
       panel.hidden = id !== activeTab;
+    }
+    if (activeTab === 'arena') {
+      requestAnimationFrame(() => renderer.resize());
     }
   }
 
@@ -505,7 +523,7 @@ function initApp() {
             type="button"
             class="timeline-pin pin-${escapeHtml(pin.kind)}"
             data-pin-tick="${pin.tick}"
-            style="left:${pct.toFixed(2)}%; --pin-color:${escapeHtml(pin.color)}"
+            style="--pin-pct:${pct.toFixed(2)}%; --pin-color:${escapeHtml(pin.color)}"
             title="[${escapeHtml(pin.timeLabel)}] ${escapeHtml(pin.badge)}: ${escapeHtml(pin.text)}"
             aria-label="Jump to ${escapeHtml(pin.badge)} at ${escapeHtml(pin.timeLabel)}"
           ></button>
@@ -1075,6 +1093,11 @@ function initApp() {
     }
 
     // Header match controls
+    settingsToggleBtn?.addEventListener('click', () => {
+      const isOpen = topbarEl?.classList.contains('is-settings-open') ?? false;
+      setSettingsOpen(!isOpen);
+    });
+
     randomSeedBtn.addEventListener('click', () => {
       seedInput.value = generateRandomSeed();
       loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
@@ -1082,12 +1105,14 @@ function initApp() {
 
     applyMatchBtn.addEventListener('click', () => {
       loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+      setSettingsOpen(false);
     });
 
     seedInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         loadMatch(readFormConfig(), { autoPlay: true, syncHash: true });
+        setSettingsOpen(false);
       }
     });
 
@@ -1298,14 +1323,15 @@ function initApp() {
       }
     });
 
-    // Canvas hover & click-to-spotlight
-    canvas.addEventListener('mousemove', (e) => {
+    // Canvas hover (mouse only so touch taps don't stick) & click/tap-to-spotlight
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
       const snap = session.getCurrentFrame().snapshot;
       hoveredTankId = renderer.hitTestTank(e.clientX, e.clientY, snap);
       canvas.style.cursor = hoveredTankId ? 'pointer' : 'default';
     });
 
-    canvas.addEventListener('mouseleave', () => {
+    canvas.addEventListener('pointerleave', () => {
       hoveredTankId = null;
       canvas.style.cursor = 'default';
     });

@@ -126,8 +126,9 @@ export function roundedRectPath(ctx, x, y, w, h, r) {
  * @param {ReadonlySet<string>} enabledTankIds
  * @param {string | null} spotlightTankId
  * @param {number} animTime
+ * @param {number} [labelScale=1]
  */
-export function renderMindRayUnderlay(ctx, snapshot, overlays, enabledTankIds, spotlightTankId, animTime) {
+export function renderMindRayUnderlay(ctx, snapshot, overlays, enabledTankIds, spotlightTankId, animTime, labelScale = 1) {
   if (!overlays || enabledTankIds.size === 0) return;
 
   const tileSize = snapshot.arena.tileSize;
@@ -415,18 +416,20 @@ export function renderMindRayUnderlay(ctx, snapshot, overlays, enabledTankIds, s
 
       if (m.label) {
         ctx.save();
-        ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        const mkScale = Math.min(1.3, Math.max(1, labelScale));
+        const fontPx = +(9.5 * mkScale).toFixed(2);
+        ctx.font = `600 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
         const text = String(m.label).slice(0, 20);
         const tw = ctx.measureText(text).width;
-        const pw = tw + 10;
-        const ph = 15;
+        const pw = tw + 10 * mkScale;
+        const ph = 15 * mkScale;
         const px = Math.max(4, Math.min(snapshot.arena.width - pw - 4, m.x - pw / 2));
         const py = Math.max(4, m.y - rad - ph - 3);
 
-        ctx.fillStyle = `rgba(6, 10, 20, ${Math.min(0.88, 0.82 * boost)})`;
+        ctx.fillStyle = `rgba(6, 10, 20, ${Math.min(0.9, 0.84 * boost)})`;
         ctx.strokeStyle = m.kind === 'trap' ? 'rgba(251, 113, 133, 0.75)' : hexToRgba(tank.color, 0.75);
         ctx.lineWidth = 1;
-        roundedRectPath(ctx, px, py, pw, ph, 4);
+        roundedRectPath(ctx, px, py, pw, ph, 4 * mkScale);
         ctx.fill();
         ctx.stroke();
 
@@ -447,15 +450,18 @@ export function renderMindRayUnderlay(ctx, snapshot, overlays, enabledTankIds, s
  * @param {Record<string, import('../core/constants.js').MindRayOverlay>} overlays
  * @param {ReadonlySet<string>} enabledTankIds
  * @param {string | null} spotlightTankId
+ * @param {number} [labelScale=1]
  */
-export function renderMindRayIntentLabels(ctx, snapshot, overlays, enabledTankIds, spotlightTankId) {
+export function renderMindRayIntentLabels(ctx, snapshot, overlays, enabledTankIds, spotlightTankId, labelScale = 1) {
   if (!overlays || enabledTankIds.size === 0) return;
 
   const activeTanks = snapshot.tanks.filter((t) => t.alive && enabledTankIds.has(t.id) && overlays[t.id]?.intentLabel);
   if (activeTanks.length === 0) return;
 
+  const scale = Math.min(1.36, Math.max(1, labelScale));
+  const fontPx = +(10 * scale).toFixed(2);
   ctx.save();
-  ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.font = `600 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -466,15 +472,15 @@ export function renderMindRayIntentLabels(ctx, snapshot, overlays, enabledTankId
 
     const isSpot = spotlightTankId === tank.id;
     const tw = ctx.measureText(label).width;
-    const pw = tw + 14;
-    const ph = 17;
+    const pw = tw + 14 * scale;
+    const ph = 17 * scale;
     const px = Math.max(6, Math.min(snapshot.arena.width - pw - 6, tank.x - pw / 2));
-    const py = Math.max(6, tank.y - 40);
+    const py = Math.max(6, tank.y - 40 - (ph - 17));
 
-    ctx.fillStyle = isSpot ? 'rgba(8, 14, 28, 0.94)' : 'rgba(6, 10, 20, 0.84)';
-    ctx.strokeStyle = hexToRgba(tank.color, isSpot ? 0.95 : 0.65);
+    ctx.fillStyle = isSpot ? 'rgba(8, 14, 28, 0.94)' : 'rgba(6, 10, 20, 0.88)';
+    ctx.strokeStyle = hexToRgba(tank.color, isSpot ? 0.95 : 0.72);
     ctx.lineWidth = isSpot ? 1.5 : 1;
-    roundedRectPath(ctx, px, py, pw, ph, 5);
+    roundedRectPath(ctx, px, py, pw, ph, 5 * scale);
     ctx.fill();
     ctx.stroke();
 

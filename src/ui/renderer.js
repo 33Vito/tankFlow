@@ -47,7 +47,13 @@ export function createArenaRenderer(canvas) {
   let logicalWidth = ARENA_WIDTH;
   let logicalHeight = ARENA_HEIGHT;
   let currentDpr = 1;
+  let displayCssWidth = ARENA_WIDTH;
+  let displayCssHeight = ARENA_HEIGHT;
+  let scaleX = 1;
+  let scaleY = 1;
   let animTime = 0;
+  /** @type {{ snapshot: any, overlays: any, viewOptions: any } | null} */
+  let lastRenderState = null;
   const fxRng = createCosmeticRng(42071);
 
   // Presentation-only visual FX state (zero impact on simulation)
@@ -70,19 +76,55 @@ export function createArenaRenderer(canvas) {
   let shakeIntensity = 0;
 
   /**
-   * Ensure internal canvas pixel buffer matches devicePixelRatio cleanly.
+   * Ensure internal canvas pixel buffer matches displayed CSS size * devicePixelRatio (capped at 3).
+   * Keeps rendering in logical arena coordinates via a scale transform.
+   * @param {number} [width]
+   * @param {number} [height]
+   * @returns {boolean} true if the backing store dimensions or DPR changed
    */
-  function ensureBackingResolution(width = ARENA_WIDTH, height = ARENA_HEIGHT) {
+  function ensureBackingResolution(width = logicalWidth, height = logicalHeight) {
     logicalWidth = width;
     logicalHeight = height;
-    const dpr = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
-    const targetW = Math.round(logicalWidth * dpr);
-    const targetH = Math.round(logicalHeight * dpr);
+
+    const rawDpr = Number(globalThis.devicePixelRatio) || 1;
+    const dpr = Math.min(3, Math.max(1, rawDpr));
+
+    const rect = canvas.getBoundingClientRect();
+    const hasDisplaySize = rect.width > 0 && rect.height > 0;
+    const cssW = hasDisplaySize ? rect.width : displayCssWidth || logicalWidth;
+    const cssH = hasDisplaySize ? rect.height : displayCssHeight || logicalHeight;
+
+    if (hasDisplaySize) {
+      displayCssWidth = cssW;
+      displayCssHeight = cssH;
+    }
+
+    const targetW = Math.max(1, Math.round(cssW * dpr));
+    const targetH = Math.max(1, Math.round(cssH * dpr));
+
+    let changed = false;
     if (canvas.width !== targetW || canvas.height !== targetH || currentDpr !== dpr) {
       canvas.width = targetW;
       canvas.height = targetH;
       currentDpr = dpr;
+      changed = true;
     }
+
+    scaleX = canvas.width / logicalWidth;
+    scaleY = canvas.height / logicalHeight;
+    return changed;
+  }
+
+  /**
+   * Presentation-only label scale factor for narrow cover screens so tank/intent
+   * labels stay legible when the 960px arena is scaled below ~520 CSS px.
+   * Stays exactly 1.0 on unfolded screens and desktop.
+   */
+  function getCompactLabelScale() {
+    if (displayCssWidth > 0 && displayCssWidth < 520) {
+      return Math.min(1.48, Math.max(1, 520 / displayCssWidth));
+    }
+    return 1;
   }
 
   /**
@@ -845,8 +887,9 @@ export function createArenaRenderer(canvas) {
       ctx.fillText(explainer.badge.slice(0, 3), 0, 0.5);
 
       // --- COMPACT HP BAR + AMMO PIPS + BRAIN NAME LABEL ---
-      const barW = 36;
-      const barH = 4;
+      const labelScale = getCompactLabelScale();
+      const barW = 36 * Math.min(1.22, labelScale);
+      const barH = 4 * Math.min(1.25, labelScale);
       const barY = TANK_RADIUS + 6;
       const hpFrac = Math.max(0, Math.min(1, tank.hp / tank.maxHp));
 
@@ -858,9 +901,10 @@ export function createArenaRenderer(canvas) {
       ctx.fillRect(-barW / 2, barY, barW * hpFrac, barH);
 
       // Ammo micro-dots right beneath HP bar
-      const pipGap = 6.5;
+      const pipGap = 6.5 * Math.min(1.18, labelScale);
       const pipStartX = -((tank.maxAmmo - 1) * pipGap) / 2;
       const pipY = barY + barH + 3.5;
+      const pipR = 1.5 * Math.min(1.25, labelScale);
       for (let a = 0; a < tank.maxAmmo; a++) {
         ctx.fillStyle =
           a < tank.ammo
@@ -869,26 +913,28 @@ export function createArenaRenderer(canvas) {
               : 'rgba(226, 232, 240, 0.85)'
             : 'rgba(100, 116, 139, 0.35)';
         ctx.beginPath();
-        ctx.arc(pipStartX + a * pipGap, pipY, 1.5, 0, Math.PI * 2);
+        ctx.arc(pipStartX + a * pipGap, pipY, pipR, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Crisp tank name pill below ammo pips
-      ctx.font = '700 9.5px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      // Crisp tank name pill below ammo pips (gently boosted on narrow cover screens)
+      const nameFontPx = +(9.5 * labelScale).toFixed(2);
+      const pillH = +(13.5 * labelScale).toFixed(2);
+      ctx.font = `700 ${nameFontPx}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
       const labelText = tank.name;
-      const labelW = ctx.measureText(labelText).width + 10;
+      const labelW = ctx.measureText(labelText).width + 10 * labelScale;
       const labelY = pipY + 4;
-      ctx.fillStyle = 'rgba(5, 9, 19, 0.84)';
-      roundedRectPath(ctx, -labelW / 2, labelY, labelW, 13.5, 3.5);
+      ctx.fillStyle = 'rgba(5, 9, 19, 0.88)';
+      roundedRectPath(ctx, -labelW / 2, labelY, labelW, pillH, 3.5 * labelScale);
       ctx.fill();
-      ctx.strokeStyle = hexToRgba(tank.color, 0.45);
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = hexToRgba(tank.color, 0.52);
+      ctx.lineWidth = 0.9 * Math.min(1.25, labelScale);
       ctx.stroke();
 
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(labelText, 0, labelY + 7);
+      ctx.fillText(labelText, 0, labelY + pillH / 2 + 0.5);
 
       ctx.restore();
     }
@@ -1152,23 +1198,21 @@ export function createArenaRenderer(canvas) {
   }
 
   /**
-   * Render a complete frame from immutable snapshot + Mind-Ray overlays.
+   * Internal draw routine operating in logical arena coordinates via scaleX/scaleY transform.
    * @param {any} snapshot
    * @param {Record<string, import('../core/constants.js').MindRayOverlay>} overlays
-   * @param {{
-   *   enabledTankIds: ReadonlySet<string>,
-   *   spotlightTankId: string | null,
-   *   hoveredTankId?: string | null,
-   *   stormStartTick: number,
-   *   showIntentLabels?: boolean,
-   * }} viewOptions
+   * @param {any} viewOptions
+   * @param {boolean} advanceTrails
    */
-  function render(snapshot, overlays, viewOptions) {
-    ensureBackingResolution(snapshot.arena.width, snapshot.arena.height);
-    updateBulletTrails(snapshot);
+  function drawFrame(snapshot, overlays, viewOptions, advanceTrails) {
+    if (advanceTrails) {
+      updateBulletTrails(snapshot);
+    }
+
+    const labelScale = getCompactLabelScale();
 
     ctx.save();
-    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
     // Subtle camera shake on eliminations
     if (shakeTime > 0) {
@@ -1187,7 +1231,8 @@ export function createArenaRenderer(canvas) {
       overlays,
       viewOptions.enabledTankIds,
       viewOptions.spotlightTankId,
-      animTime
+      animTime,
+      labelScale
     );
 
     drawFogRadarLayer(snapshot, viewOptions.spotlightTankId, viewOptions.enabledTankIds);
@@ -1203,7 +1248,8 @@ export function createArenaRenderer(canvas) {
         snapshot,
         overlays,
         viewOptions.enabledTankIds,
-        viewOptions.spotlightTankId
+        viewOptions.spotlightTankId,
+        labelScale
       );
     }
 
@@ -1212,7 +1258,87 @@ export function createArenaRenderer(canvas) {
   }
 
   /**
+   * Render a complete frame from immutable snapshot + Mind-Ray overlays.
+   * @param {any} snapshot
+   * @param {Record<string, import('../core/constants.js').MindRayOverlay>} overlays
+   * @param {{
+   *   enabledTankIds: ReadonlySet<string>,
+   *   spotlightTankId: string | null,
+   *   hoveredTankId?: string | null,
+   *   stormStartTick: number,
+   *   showIntentLabels?: boolean,
+   * }} viewOptions
+   */
+  function render(snapshot, overlays, viewOptions) {
+    lastRenderState = { snapshot, overlays, viewOptions };
+    ensureBackingResolution(snapshot.arena.width, snapshot.arena.height);
+    drawFrame(snapshot, overlays, viewOptions, true);
+  }
+
+  /**
+   * Sync backing resolution to the live displayed CSS size & DPR, and immediately repaint
+   * the cached frame so fold/unfold, orientation changes, and DPR switches never blur or flash blank.
+   */
+  function handleSurfaceResize() {
+    const changed = ensureBackingResolution(logicalWidth, logicalHeight);
+    if (changed && lastRenderState) {
+      drawFrame(lastRenderState.snapshot, lastRenderState.overlays, lastRenderState.viewOptions, false);
+    }
+  }
+
+  // Live size + DPR observers for smooth foldable resize / orientation transitions
+  /** @type {ResizeObserver | null} */
+  let resizeObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    resizeObserver = new ResizeObserver(() => {
+      handleSurfaceResize();
+    });
+    resizeObserver.observe(canvas);
+    if (canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement);
+    }
+  }
+
+  /** @type {MediaQueryList | null} */
+  let dprMediaQuery = null;
+  function onDprChange() {
+    watchDprChange();
+    handleSurfaceResize();
+  }
+  function watchDprChange() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (dprMediaQuery) {
+      dprMediaQuery.removeEventListener?.('change', onDprChange);
+    }
+    const cur = Number(globalThis.devicePixelRatio) || 1;
+    dprMediaQuery = window.matchMedia(`(resolution: ${cur}dppx)`);
+    dprMediaQuery.addEventListener?.('change', onDprChange, { once: true });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleSurfaceResize, { passive: true });
+    window.addEventListener('orientationchange', handleSurfaceResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleSurfaceResize, { passive: true });
+    watchDprChange();
+  }
+
+  function destroy() {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (dprMediaQuery) {
+      dprMediaQuery.removeEventListener?.('change', onDprChange);
+      dprMediaQuery = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', handleSurfaceResize);
+      window.removeEventListener('orientationchange', handleSurfaceResize);
+      window.visualViewport?.removeEventListener('resize', handleSurfaceResize);
+    }
+  }
+
+  /**
    * Convert a mouse/touch client coordinate to arena world coordinates and find a tank under it.
+   * Expands world hit radius cleanly on compact screens so touch taps remain effortless (~44 CSS px).
    * @param {number} clientX
    * @param {number} clientY
    * @param {any} snapshot
@@ -1224,8 +1350,10 @@ export function createArenaRenderer(canvas) {
     const wx = ((clientX - rect.left) / rect.width) * logicalWidth;
     const wy = ((clientY - rect.top) / rect.height) * logicalHeight;
 
+    const minCssTapRadius = 22;
+    const touchWorldRadius = Math.min(54, (minCssTapRadius / rect.width) * logicalWidth);
     let closestId = null;
-    let bestDist = TANK_RADIUS + 14;
+    let bestDist = Math.max(TANK_RADIUS + 14, touchWorldRadius);
     for (const t of snapshot.tanks) {
       if (!t.alive) continue;
       const d = Math.hypot(t.x - wx, t.y - wy);
@@ -1239,6 +1367,8 @@ export function createArenaRenderer(canvas) {
 
   return {
     render,
+    resize: handleSurfaceResize,
+    destroy,
     tickFx,
     ingestEvents,
     resetFx,

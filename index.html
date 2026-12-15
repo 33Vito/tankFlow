@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#040710" />
   <title>tankFlow: Mindfield — Glass-Box Algorithmic Tank Arena</title>
   <meta
     name="description"
@@ -42,14 +43,25 @@
         </nav>
 
         <div class="topbar-actions">
+          <button
+            type="button"
+            id="settings-toggle-btn"
+            class="btn btn-ghost settings-toggle-btn"
+            aria-expanded="false"
+            aria-controls="config-bar"
+          >
+            <span class="settings-icon" aria-hidden="true">⚙</span>
+            <span class="settings-label">Settings</span>
+          </button>
           <button type="button" id="copy-link-btn" class="btn btn-accent">
-            Copy Replay Link
+            <span class="btn-text-full">Copy Replay Link</span>
+            <span class="btn-text-compact" aria-hidden="true">Share</span>
           </button>
         </div>
       </div>
 
       <!-- Match Seed / Map / Fog / Roster Config Bar -->
-      <div class="topbar-row config-bar">
+      <div id="config-bar" class="topbar-row config-bar">
         <div class="control-group">
           <label class="control-label" for="map-select">Map</label>
           <select id="map-select" class="input-ctrl"></select>
@@ -178,16 +190,16 @@
               <span id="timeline-time" class="scrubber-time mono">0.0s / 60.0s</span>
             </div>
           </div>
-
-          <!-- Auto-Commentary Broadcast Ticker -->
-          <div class="panel-card commentary-card">
-            <div class="commentary-ticker">
-              <span class="ticker-tag">PLAY-BY-PLAY</span>
-              <div id="commentary-headline" class="commentary-headline"></div>
-            </div>
-            <div id="commentary-feed" class="commentary-feed" aria-live="polite"></div>
-          </div>
         </section>
+
+        <!-- Auto-Commentary Broadcast Ticker -->
+        <div class="panel-card commentary-card">
+          <div class="commentary-ticker">
+            <span class="ticker-tag">PLAY-BY-PLAY</span>
+            <div id="commentary-headline" class="commentary-headline"></div>
+          </div>
+          <div id="commentary-feed" class="commentary-feed" aria-live="polite"></div>
+        </div>
 
         <!-- Right Broadcast Sidebar -->
         <aside class="sidebar-column">
