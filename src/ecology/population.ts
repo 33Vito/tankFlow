@@ -33,7 +33,7 @@ export function founders(brains: Brain[]): Species[] {
   }))
 }
 
-export function sample(pop: Species[], rand: () => number) {
+export function sample<T extends { share: number }>(pop: T[], rand: () => number) {
   let x = rand()
   for (const s of pop) if ((x -= s.share) <= 0) return s
   return pop[pop.length - 1]

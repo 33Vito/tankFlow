@@ -30,3 +30,7 @@ export const bodies: Record<string, Body> = {
 }
 export const bodyFor = (id: string) => bodies[id] ?? body('Fortress', 16, 1.08, 0.063, 5, 'bank')
 export const reload = { rail: 53, bank: 73, mine: 82, seeker: 92, scatter: 139, laser: 150 }
+
+// Long Arena matches have more open approaches, three slots and timed drops.
+// Keep the short ecology timings (also used by mutant discipline) independent.
+export const arenaReload = { rail: 63, bank: 83, mine: 35, seeker: 96, scatter: 150, laser: 138 }

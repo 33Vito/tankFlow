@@ -1,5 +1,6 @@
 import { bodyFor, type Body } from '../engine/traits.ts'
 const paths: Record<string, string> = {
+  teams: 'M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M1 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 3a4 4 0 0 1 0 8m2 3a6 6 0 0 1 5 6v1',
   ecology: 'M3 19V5m0 14h18M6 14l5-6 4 4 6-8M6 18l5-5 4 3 6-6',
   chart: 'M3 4v16h18M4 15l5-6 5 3 6-8M4 19l5-5 5 3 6-6',
   matrix: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

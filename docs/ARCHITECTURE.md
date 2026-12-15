@@ -32,6 +32,14 @@ The [ecology modules](../src/ecology/) have no DOM or worker dependency. Given a
 6. **Events.** `events.ts` compares consecutive leaders and checks the last seven distinct consecutive leader runs for ABCABCA within the supplied history. The UI supplies up to 32 prior snapshots. A failed challenge and the same species above 80% across five transitions trigger a possible ESS. The detector also emits entries, successful and failed trials, extinctions and a new season record for share disadvantage overcome in a win. Shock events use the rule timeline.
 7. **Predictions.** The controller compares changes among pre-existing ids. Disappearing species end at zero. Ties follow population order. The selected probability and evenly divided remainder form a multiclass distribution. Sum squared differences from the one-hot outcome and average over submitted predictions. This state never enters the job.
 
+## Team Ecology
+
+The `mode=teams` hash sets the job’s `teams` flag. [Alliances](../src/ecology/alliances.ts) reconstructs the five-generation draft from its opening snapshot within the rolling history. A separate seeded stream resolves ties. The six founders retain stable indices and individual population histories. The three alliances take the place of species in the sampler, matrix and fitness calculation. Their starting shares are sums of the members’ shares.
+
+For an alliance with share `X` and selected share `Y`, a member with share `x` receives `0.975 × Y × x / X + 0.025 / 6`. Summing the two members gives exactly the alliance replicator result with 2.5% uniform mixing. Team seasons keep all six slots and skip mutant entry and culling. The next draft ranks individual shares again. Fitness and the matrix use the draft that played the games, including on a draft boundary.
+
+Each side occupies two adjacent slots. The arena recording stores both side IDs, and the second copy of a mirror has distinct tank and side IDs. Match observations and damage use the same rivalry check. The winning ID is the surviving side. The score substitutes the mean of both members’ HP fractions for each individual fraction. Compact replay commands contain four actions per decision.
+
 ## Matches and recordings
 
 [engine/match.ts](../src/engine/match.ts) creates a frozen 12 × 7 maze with randomized Kruskal and optional extra openings. Observations copy dynamic data from one pre-move state every sixth tick. Built-ins run synchronously. Each of the 60 ticks per second records commands, advances movement and resolves contacts. A swept segment handles reflected shots and impacts. The firing direction comes from the pre-steering heading. Spent and expired shots release capacity.

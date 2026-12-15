@@ -1076,3 +1076,127 @@ h1 em {
     column-gap: calc(12px + env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
   }
 }
+
+#scoreboard {
+  margin-bottom: 14px;
+}
+#scoreboard h2 {
+  min-height: 44px;
+  padding-block: 7px;
+}
+#alliances,
+#match-score {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#alliances > div,
+#match-score > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 9px 14px;
+  gap: 5px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--team) 12%, transparent), #120e29);
+  border-left: 3px solid var(--team);
+  border-radius: 5px;
+  font-size: 16px;
+  font-weight: 750;
+}
+#alliances strong,
+#match-score strong {
+  color: var(--team);
+  font-style: italic;
+  text-transform: uppercase;
+  font-weight: 900;
+}
+#alliances > div > div,
+#match-score span {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+#alliances span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#alliances .badge {
+  width: 24px;
+  height: 20px;
+}
+#match-score {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 6px;
+  gap: 5px;
+}
+#match-score > div {
+  font-size: 13px;
+  gap: 2px;
+  padding: 6px 9px;
+}
+#match-score span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #dfdcf5;
+}
+#alliances p,
+#matrix p,
+#fitness p {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 10px;
+}
+#matrix:has(p) {
+  display: block;
+}
+#moments .draft {
+  --event: #f49aff;
+}
+@media (max-width: 760px) {
+  #alliances {
+    padding: 6px;
+    gap: 5px;
+  }
+  #alliances > div {
+    font-size: 13px;
+    gap: 2px;
+    padding: 7px;
+    grid-template-columns: 1fr;
+  }
+  #alliances > div > div {
+    display: grid;
+    font-size: 11px;
+    gap: 1px;
+    margin-top: 3px;
+  }
+  #alliances span {
+    gap: 2px;
+  }
+  #alliances .badge {
+    width: 19px;
+    height: 17px;
+  }
+  #alliances b {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 400px) {
+  #transport #eco-seed {
+    padding-inline: 2px;
+    font-size: 12px;
+    letter-spacing: -0.03em;
+  }
+  #match-score > div {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  #census {
+    text-align: right;
+  }
+}

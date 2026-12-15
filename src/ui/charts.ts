@@ -1,4 +1,6 @@
 import type { Generation, Shock } from '../ecology/index.ts'
+import { teamShare } from '../ecology/alliances.ts'
+import type { Side } from '../ecology/payoff.ts'
 import type { Species } from '../ecology/population.ts'
 import type { Moment } from '../ecology/events.ts'
 import { ammoNames } from '../engine/traits.ts'
@@ -6,7 +8,7 @@ import { icon, badge } from './icons.ts'
 import { $ } from './layout.ts'
 
 const pct = (x: number) => (x * 100).toFixed(1) + '%'
-const short = (s: Species) => (s.born ? s.id.toUpperCase() : s.name)
+const short = (s: Side) => ('born' in s && s.born ? s.id.toUpperCase() : s.name)
 const share = (pop: Species[], id: string) => pop.find((s) => s.id === id)?.share ?? 0
 
 const legend = (pop: Species[]) =>
@@ -26,13 +28,13 @@ export function ticks(end: number) {
   }).join('')
 }
 
-export function area(history: Species[][], shocks: Shock[]) {
+export function area(history: Species[][], shocks: Shock[], fast: boolean) {
   const end = history.length - 1
   const all = new Map(history.flat().map((s) => [s.id, s]))
   const rows = end ? history : [history[0], history[0]]
   const x = (i: number) => Math.round((i * 100000) / (rows.length - 1)) / 100
   const y = rows.map(() => 200)
-  const animate = end > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animate = end > 1 && end <= 100 && !fast && !matchMedia('(prefers-reduced-motion: reduce)').matches
   // Start each new segment collapsed on the previous endpoint. The older samples
   // slide left together, retaining shared boundaries throughout the transition.
   function tween(d: string) {
@@ -127,30 +129,47 @@ export function area(history: Species[][], shocks: Shock[]) {
   }
 }
 
+export function scoreboard(r: Generation) {
+  if (!r.alliances) return
+  $('#alliances').innerHTML = r.alliances
+    .map((a) => {
+      const total = teamShare(a, r.population)
+      const names = a.members
+        .map((s) => `<span style="color:${s.color}">${badge(s.base, s.body)}${s.name}</span>`)
+        .join('')
+      return `<div style="--team:${a.color}"><strong>${a.name}</strong><b>${pct(total)}</b>
+      <div>${names}</div></div>`
+    })
+    .join('')
+}
+
 export function matrix(r: Generation) {
+  const sides = r.alliances ?? r.entrants
   const el = $('#matrix')
-  const team = (s: Species, row = false) =>
-    `<span title="${s.name}" style="color:${s.color}">${s.born && !row ? short(s) : badge(s.base, s.body)}</span>`
-  el.style.setProperty('--n', String(r.entrants.length))
+  const team = (s: Side, row = false) =>
+    'members' in s
+      ? `<span style="color:${s.color}">${s.name}</span>`
+      : `<span title="${s.name}" style="color:${s.color}">${s.born && !row ? short(s) : badge(s.base, s.body)}</span>`
+  el.style.setProperty('--n', String(sides.length))
   el.innerHTML =
     '<small>vs</small>' +
-    r.entrants.map((s) => team(s)).join('') +
+    sides.map((s) => team(s)).join('') +
     r.matrix
       .map(
         (row, i) =>
-          `<div>${team(r.entrants[i], true)}${short(r.entrants[i])}</div>` +
+          `<div>${team(sides[i], true)}${short(sides[i])}</div>` +
           row
             .map((v, j) => {
               const tint = v < 0.5 ? '#ff2676' : '#14f6ca'
               const title =
-                r.entrants[i].name +
+                sides[i].name +
                 ' vs ' +
-                r.entrants[j].name +
+                sides[j].name +
                 ' · ' +
                 pct(v) +
                 ' over ' +
                 r.counts[i][j] +
-                (r.counts[i][j] === 1 ? ' duel' : ' duels')
+                (r.counts[i][j] === 1 ? ' match' : ' matches')
               return `<button data-cell="${i},${j}" title="${title}" aria-label="Play ${title}"
         ><svg aria-hidden="true"><rect width="100%" height="100%" rx="5" style="fill:color-mix(in srgb,${tint} ${Math.abs(v - 0.5) * 175}%,#2a2348)"/>
         <text x="50%" y="50%" text-anchor="middle" dy=".35em" fill="${v > 0.78 ? '#071920' : '#fff'}">${Math.round(v * 100)}</text></svg></button>`
@@ -161,13 +180,18 @@ export function matrix(r: Generation) {
 }
 
 export function fitness(r: Generation, previous: Species[]) {
-  $('#fitness').innerHTML = r.entrants
+  const sides = r.alliances ?? r.entrants
+  $('#fitness').innerHTML = sides
     .map((s, i) => ({ s, f: r.fitness[i] }))
     .sort((a, b) => b.f - a.f)
     .map(({ s, f }) => {
-      const delta = share(r.population, s.id) - share(previous, s.id)
+      const delta =
+        'members' in s
+          ? teamShare(s, r.population) - s.share
+          : share(r.population, s.id) - share(previous, s.id)
+      const mark = 'members' in s ? icon('teams') : badge(s.base, s.body)
       return `<button style="--team:${s.color}" title="${s.name} · fitness ${pct(f)}">
-      <span>${badge(s.base, s.body)}${short(s)}</span><svg class="bar" aria-hidden="true">
+      <span>${mark}${short(s)}</span><svg class="bar" aria-hidden="true">
         <rect width="100%" y="5" height="10" rx="3" fill="#253041"/>
         <rect width="${f * 100}%" y="5" height="10" rx="3" fill="${s.color}"/>
         <line x1="50%" x2="50%" y2="20" stroke="#ffffff90" stroke-dasharray="3 2"/>
@@ -225,16 +249,22 @@ const labels = {
   failure: 'Invasion failed',
   upset: 'Record upset',
   start: 'Season opened',
+  draft: 'Alliance draft',
 }
 export function feed(events: Moment[]) {
-  $('#moments').innerHTML = events
-    .slice()
-    .reverse()
-    .map(
-      (e) =>
-        `<div class="${e.type}"><small>G${String(e.generation).padStart(2, '0')}</small><i></i><div><b>${labels[e.type]}${e.type === 'upset' ? `<button data-upset="${e.generation}" title="Play upset" aria-label="Play generation ${e.generation} upset">${icon('play')}</button>` : ''}</b>${e.message}</div></div>`,
-    )
-    .join('')
+  const list = $('#moments')
+  if (list.children.length === events.length) return
+  list.insertAdjacentHTML(
+    'afterbegin',
+    events
+      .slice(list.children.length)
+      .reverse()
+      .map(
+        (e) =>
+          `<div class="${e.type}"><small>G${String(e.generation).padStart(2, '0')}</small><i></i><div><b>${labels[e.type]}${e.type === 'upset' ? `<button data-upset="${e.generation}" title="Play upset" aria-label="Play generation ${e.generation} upset">${icon('play')}</button>` : ''}</b>${e.message}</div></div>`,
+      )
+      .join(''),
+  )
 }
 
 export function genomes(pop: Species[]) {

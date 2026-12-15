@@ -1,6 +1,6 @@
 # tankFlow · Strategy Ecology
 
-Which strategy grows when its favourite opponent disappears? Watch six species compete for population share. Change the arena rules, forecast the next generation, then open a duel to see how the numbers came about.
+Which strategy grows when its favourite opponent disappears? Watch six species compete for population share in duels or 2v2 alliances. Change the arena rules, forecast the next generation, then open a duel to see how the numbers came about.
 
 ![Population history, payoff matrix, fitness, event feed and a featured duel](docs/screenshots/run4-season.png)
 
@@ -71,7 +71,7 @@ The reel favours wins by smaller populations, bank finishes, large health margin
 
 **Prediction scoring.** The largest gain in percentage points among the species available when you picked wins. Ties go to the first in population order. Entering mutants become eligible next time. Your confidence goes to your pick and the remainder splits equally among the others. The displayed mean multiclass Brier score averages `Σᵢ (pᵢ − yᵢ)²` over forecasts, where the winning species has outcome 1 and all others 0. Zero is perfect. A certain miss costs 2.
 
-## How a generation works
+## How a duel generation works
 
 1. Each founder starts with equal share. Every seventh generation, if fewer than eight species are present, a parent sampled by share seeds a mutant at 3.5%. Incumbents shrink proportionally.
 2. The worker runs one short seeded duel per ordered species pair, including mirrors, plus five pairs sampled by share. Six species therefore play 41 duels. Each tank starts at its own full armour. A duel ends at elimination or the time limit.
@@ -85,6 +85,23 @@ The reel favours wins by smaller populations, bank finishes, large health margin
 5. Mix 2.5% uniform mutation into the selected shares. Remove species below 0.5% and mutants still at or below entry share five generations after arrival. Renormalize the survivors. A mutant above entry share at that checkpoint establishes itself.
 
 A cycle alert requires two consecutive rotations of the lead among three species. A possible evolutionarily stable strategy (ESS) requires a failed invasion while an incumbent stays above 80% for five generation transitions. These are observational heuristics. Small samples, shifting opponents and the cutoff can all change the outcome.
+
+## Team Ecology
+
+![Team Ecology with alliance shares and a four-tank highlight](docs/screenshots/run5-teams.png)
+
+Choose **Teams** or open [a 20-generation team season](http://localhost:5173/#mode=teams&seed=1042&gens=20&speed=fast). The two ecology tabs keep independent seasons while the page stays open. The first switch copies the seed, length, pace and shocks so you can compare the formats.
+
+- **Draft** pairs the largest population with the smallest, then the next largest with the next smallest. A seeded draw breaks ties. Nova, Pulse and Echo keep their lineups for five generations. At generations 6, 11, 16 and so on, the founders carry their current shares into a fresh draft.
+- **Matches** put four tanks on the field. Partners target only rivals and cannot damage each other. Reflected self-hits still follow the shock setting. A side wins when all its opponents are out and at least one partner survives. The payoff uses each side’s mean remaining HP fraction, counting an eliminated member as zero.
+- **Selection** uses the combined shares of the three pairs and a 3 × 3 matrix from 14 matches, including mirrors. Each partner receives the same team fitness multiplier. The usual 2.5% uniform mixing keeps all six founders available. Mutant trials and Lab entrants stay in Ecosystem.
+- **Broadcast** shows combined population share on the alliance cards, individual shares on the chart and team fitness beside the matrix. Each replay shows its own lineups and remaining HP. A letter beside each name identifies the side. Predictions still score individual growth.
+
+## Balance
+
+The [run 5 balance report](docs/BALANCE.md) covers 6,030 Arena Brawls across 402 seeds. All six founders scored 47.91–53.28% against the field, counting draws as half. Viper reached 48.38%. Arena and Tournament use revised reload intervals. Short ecology matches retain their original timings and armour-based scoring.
+
+Reproduce both seed blocks with `npm run tournament -- --balance 201 1042 7001`. The ordinary `npm run tournament -- 3 1042` also prints individual results and Elo.
 
 ## Supporting modes
 
@@ -127,12 +144,13 @@ Use **Share** to copy the starting configuration. A built-in season reproduces w
 
 ```text
 #mode=ecology&seed=7&gens=40&speed=fast&shock=ammo:3@10,openness:90@18
+#mode=teams&seed=1042&gens=20&speed=fast&shock=timer:12@6
 #mode=arena&seed=1042&format=collapse&map=rift&drops=meteor@253&speed=1
 ```
 
-Ecology accepts 1–500 generations and `slow`, `normal` or `fast`. Shocks use `key:value@generation` and persist until changed. The keys are `ammo` (1–4), `life` (45–360 ticks), `openness` (0–100%), `timer` (5–18 seconds) and `selfHit` (0 or 1). The starting settings are two shots, a 240-tick lifetime, 65% openness, a ten-second limit and self-hits enabled. Duels have no teammates, so friendly fire controls reflected self-hits. Arena accepts formats `brawl`, `crown` or `collapse`, maps `circuit`, `forge` or `rift`, and comma-separated `turbo`, `shield` or `meteor` drops with a tick after @. The `brains` list retains the original IDs in roster order (`cartographer,banker,coward,flocker,gambler,prism`). Other options include numeric speeds, `follow` and the legacy `mind` flag for X-ray. Additional modes are `replay`, `tournament`, `lab` and `learn`.
+Both ecology modes accept 1–500 generations and `slow`, `normal` or `fast`. Shocks use `key:value@generation` and persist until changed. The keys are `ammo` (1–4), `life` (45–360 ticks), `openness` (0–100%), `timer` (5–18 seconds) and `selfHit` (0 or 1). The starting settings are two shots, a 240-tick lifetime, 65% openness, a ten-second limit and self-hits enabled. The `selfHit` setting controls reflected self-hits. Partners always ignore each other’s shots. Arena accepts formats `brawl`, `crown` or `collapse`, maps `circuit`, `forge` or `rift`, and comma-separated `turbo`, `shield` or `meteor` drops with a tick after @. The `brains` list retains the original IDs in roster order (`cartographer,banker,coward,flocker,gambler,prism`). Other options include numeric speeds, `follow` and the legacy `mind` flag for X-ray. Additional modes are `replay`, `tournament`, `lab` and `learn`.
 
-Read `window.__tankflow` for a current snapshot. It includes `mode`, `seed`, `generation`, `shares` keyed by species id, `events`, `tick`, `winner`, `state` and playback flags. In Ecosystem the tick and winner refer to the displayed clip. A null winner can indicate ongoing play or a draw. Treat snapshots as read-only.
+Read `window.__tankflow` for a current snapshot. It includes `mode`, `seed`, `generation`, `shares` keyed by species id, `events`, `tick`, `winner`, `state` and playback flags. In both ecology modes the tick and winner refer to the displayed clip. Team Ecology adds `alliances` with names, members and shares for the latest generation. A null winner can indicate ongoing play or a draw. Treat snapshots as read-only.
 
 ## Module map
 

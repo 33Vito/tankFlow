@@ -1513,3 +1513,22 @@ select {
     transition: none !important;
   }
 }
+
+@media (min-width: 761px) and (max-width: 1230px) {
+  nav button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  header .wrap {
+    gap: 10px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1060px) {
+  nav button {
+    flex-direction: column;
+    font-size: 11px;
+  }
+  .tools {
+    gap: 3px;
+  }
+}

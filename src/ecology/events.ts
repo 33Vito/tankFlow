@@ -14,6 +14,7 @@ export interface Moment {
     | 'ess'
     | 'upset'
     | 'shock'
+    | 'draft'
     | 'start'
   message: string
 }

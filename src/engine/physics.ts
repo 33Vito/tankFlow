@@ -14,7 +14,7 @@ import type { Point } from './geometry.ts'
 import { center, maze } from './maze.ts'
 import type { Maze } from './maze.ts'
 import { random } from './rng.ts'
-import { bodyFor, reload, type Body } from './traits.ts'
+import { arenaReload, bodyFor, reload, type Body } from './traits.ts'
 import {
   activate,
   automaticDrop,
@@ -75,8 +75,9 @@ export function initial(
   if (ids.length < 2 || ids.length > 7 || new Set(ids).size !== ids.length)
     throw Error('Choose two to seven distinct brains')
   const rand = random(seed ^ 0x5a0f)
-  const spots = rules ? [39, 44] : [13, 70, 61, 22, 29, 54, 40]
-  const shift = Math.floor(rand() * ids.length)
+  if (arena.sides && ids.length !== 4) throw Error('Team Ecology requires two pairs')
+  const spots = arena.sides ? [27, 51, 32, 56] : rules ? [39, 44] : [13, 70, 61, 22, 29, 54, 40]
+  const shift = arena.sides ? 2 * Math.floor(rand() * 2) : Math.floor(rand() * ids.length)
   const tanks = ids.map((id, i) => {
     const pos = center(spots[(shift + i) % ids.length])
     const body: Body = bodies[i]
@@ -84,6 +85,7 @@ export function initial(
       ...pos,
       ...body,
       id,
+      team: arena.sides?.[Math.floor(i / 2)],
       hp: body.maxHp,
       ammo: rules?.ammo ?? AMMO,
       cooldown: 0,
@@ -131,7 +133,7 @@ export function beamEnd(s: State, t: Tank) {
 function fire(s: State, t: Tank) {
   const weapon = t.weapon
   t.aim = t.heading
-  t.cooldown = reload[weapon]
+  t.cooldown = (s.rules ? reload : arenaReload)[weapon]
   t.ammo--
   if (weapon === 'laser') {
     t.charge = CHARGE
@@ -153,13 +155,19 @@ function fire(s: State, t: Tank) {
   }
 }
 
+export function rivals(a: Tank, b: Tank) {
+  return (a.team ?? a.id) !== (b.team ?? b.id)
+}
+
 function advanceBullet(s: State, b: Bullet) {
+  const owner = s.tanks.find((t) => t.id === b.owner)!
+
   const life = s.rules?.life ?? LIFE
   b.age++
   if (b.weapon === 'mine' && b.age >= ARM) {
-    if (s.tanks.some((t) => t.hp && t.id !== b.owner && distance(t, b) < 66 + t.radius)) {
+    if (s.tanks.some((t) => t.hp && rivals(t, owner) && distance(t, b) < 66 + t.radius)) {
       for (const t of s.tanks)
-        if (t.id !== b.owner && distance(t, b) < 78 + t.radius) damage(s, t, 3, b.owner)
+        if (rivals(t, owner) && distance(t, b) < 78 + t.radius) damage(s, t, 3, b.owner)
       return false
     }
     return b.age < life
@@ -167,7 +175,7 @@ function advanceBullet(s: State, b: Bullet) {
   if (b.weapon === 'seeker') {
     let closest: Tank | undefined
     for (const t of s.tanks)
-      if (t.hp && t.id !== b.owner && (!closest || distance(t, b) < distance(closest, b))) closest = t
+      if (t.hp && rivals(t, owner) && (!closest || distance(t, b) < distance(closest, b))) closest = t
     if (closest) {
       const angle = Math.atan2(b.v.y, b.v.x)
       const delta = bearing(b, closest) - angle
@@ -179,7 +187,7 @@ function advanceBullet(s: State, b: Bullet) {
     const hit = cast(b, b.v, s.maze.walls, left)
     for (const t of s.tanks) {
       if (!t.hp || b.weapon === 'mine' || b.struck.includes(t.id)) continue
-      if (t.id === b.owner && (!b.bounces || s.rules?.selfHit === false)) continue
+      if (!rivals(t, owner) && (t !== owner || !b.bounces || s.rules?.selfHit === false)) continue
       if (distance(nearest(t, b, hit.point), t) > t.radius + 2) continue
       damage(s, t, b.weapon === 'seeker' || (b.weapon === 'bank' && b.bounces) ? 2 : 1, b.owner, b.bounces)
       if (b.weapon !== 'rail') return false
@@ -227,7 +235,7 @@ export function advance(s: State, actions: Action[]) {
       const end = beamEnd(s, t)
       s.beams.push({ a: { x: t.x, y: t.y }, b: end, owner: t.id, tick: s.tick })
       for (const other of s.tanks)
-        if (other !== t && distance(nearest(other, t, end), other) <= other.radius + 5)
+        if (rivals(t, other) && distance(nearest(other, t, end), other) <= other.radius + 5)
           damage(s, other, 2, t.id)
       t.fired = s.tick
       t.ammo++
@@ -245,8 +253,10 @@ export function advance(s: State, actions: Action[]) {
     t.ammo = (s.rules?.ammo ?? AMMO) - volleys.size - Number(t.charge > 0)
   }
   const alive = s.tanks.filter((t) => t.hp)
-  s.done = alive.length <= 1 || s.tick >= (s.rules ? s.rules.timer * HZ : LIMIT)
-  s.winner = alive.length === 1 ? alive[0].id : null
+  const survivor = alive[0]
+  const decided = alive.every((t) => !rivals(t, survivor))
+  s.done = decided || s.tick >= (s.rules ? s.rules.timer * HZ : LIMIT)
+  s.winner = decided && survivor ? (survivor.team ?? survivor.id) : null
   if (s.arena.format === 'crown') {
     for (const t of alive) if (distance(t, hub) < 125) t.points++
     const [top, next] = alive.sort((a, b) => b.points - a.points)

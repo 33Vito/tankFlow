@@ -32,15 +32,18 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
       <td>${Math.round(t.elo)}</td><td>${t.played}</td><td>${t.wins}</td><td>${t.draws}</td><td>${t.kills}/${t.deaths}</td></tr>`,
       )
       .join('')
-    games.innerHTML =
-      results
-        .map(
-          ({ log, winner }, i) => `<button data-game="${i}">
+    if (!results.length)
+      games.innerHTML = '<p>' + (stop ? 'Playing the opening match…' : 'No matches recorded.') + '</p>'
+    form.querySelector('button')!.disabled = !!stop
+  }
+  function appendGame({ log, winner }: Result, i: number) {
+    if (!i) games.replaceChildren()
+    games.insertAdjacentHTML(
+      'beforeend',
+      `<button data-game="${i}">
       <small>#${log.seed}<br>${maps[log.arena.map]}</small><span>${log.ids.map((id) => brain(id).name).join(' vs ')}</span>
       <b style="color:${winner ? brain(winner).color : 'inherit'}">${winner ? brain(winner).name : 'Draw'}</b>${icon('play')}</button>`,
-        )
-        .join('') || '<p>Record a league to watch its matches here.</p>'
-    form.querySelector('button')!.disabled = !!stop
+    )
   }
   games.onclick = (event) => {
     const el = (event.target as Element).closest<HTMLElement>('[data-game]')
@@ -58,6 +61,7 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
       stop = undefined
     }
     function accept(result: Result) {
+      appendGame(result, results.length)
       results.push(result)
       if (results.length === total) finish()
       update()

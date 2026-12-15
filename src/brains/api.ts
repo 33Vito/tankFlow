@@ -3,6 +3,7 @@ import type { Point } from '../engine/geometry.ts'
 import type { Maze } from '../engine/maze.ts'
 
 export interface Tank extends Point, Body {
+  team?: string
   charge: number
   aim: number
   boost: number

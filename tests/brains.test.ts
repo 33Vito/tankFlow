@@ -22,7 +22,7 @@ test('built-ins reproduce winner, state hash and recorded thoughts after random 
   expect(a.log.frames.length).toBe(a.state.tick)
   expect(a.log.frames.some((f) => f.some((d) => d.thought.caption.includes('error')))).toBe(false)
   const replay = new Replay(a.log)
-  expect(replay.seek(500).tick).toBe(500)
+  expect(replay.seek(500).tick).toBe(Math.min(500, a.state.tick))
   expect(replay.seek(15).tick).toBe(15)
   expect(replay.decisions).toEqual(a.log.frames[14])
   expect(replay.seek(LIMIT)).toEqual(a.state)

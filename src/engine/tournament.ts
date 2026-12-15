@@ -61,3 +61,7 @@ export function* roundRobin(brains: Brain[], seed: number, count: number): Gener
       }
   }
 }
+
+export function payoff(row: Pick<Standing, 'wins' | 'draws' | 'played'>) {
+  return (row.wins + row.draws / 2) / row.played
+}

@@ -3,7 +3,7 @@ import { formats, maps, drops } from '../engine/arena.ts'
 import { ammoNames, bodyFor } from '../engine/traits.ts'
 import { icon, badge } from './icons.ts'
 
-export const modes = ['ecology', 'arena', 'tournament', 'replay', 'lab', 'learn']
+export const modes = ['ecology', 'teams', 'arena', 'tournament', 'replay', 'lab', 'learn']
 export const speeds = [0.5, 1, 2, 4, 8]
 export const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
@@ -19,7 +19,7 @@ export function layout() {
   $('#app').innerHTML = `
   <header><div class="wrap">
     <div class="brand"><img src="${logo}" alt="">tank<span>Flow</span></div>
-    <nav>${modes.map((m) => `<button data-mode="${m}">${icon(m)}${m === 'ecology' ? 'Ecosystem' : m}</button>`).join('')}</nav>
+    <nav>${modes.map((m) => `<button data-mode="${m}" ${m === 'teams' ? 'aria-label="Team Ecology" title="Team Ecology"' : ''}>${icon(m)}${m === 'ecology' ? 'Ecosystem' : m}</button>`).join('')}</nav>
     <div class="tools">${button('audio', 'muted', 'Enable sound')}<button id="share">${icon('share')} Share</button></div>
   </div></header>
   <main class="wrap">
@@ -84,6 +84,7 @@ export function layout() {
     <section id="learn" hidden><div class="heading"><h1>Strategy Ecology</h1><button id="back" class="primary">Watch ecosystem ${icon('arrow')}</button></div>
       <p>Every generation, short duels measure how each strategy fares against the others. Matrix cells show mean score from the fraction of armour remaining. Fitness weights each score by the opponent’s share. A species above the 50% mean grows before mutation. Every seven generations a mutant can enter.</p>
       <p>Try a shock, then predict which species will gain the most percentage points. A low Brier score rewards accurate confidence. Click a matrix cell to see a duel behind the numbers.</p>
+      <p>Team Ecology pairs the six founders into three alliances. Every five generations the most common species pairs with the rarest, then the next most common with the next rarest. Each side scores on average armour left. Partners share the same fitness and keep their individual shares between drafts.</p>
       <p>Brawl rewards the last survivor. In King of the hill, hold the centre for ten seconds. Battle royale closes a damaging ring around the survivors. After 90 seconds, tied matches end in a draw. Arena events arrive every eight seconds after the first at four seconds. Drop an extra event to intervene.</p>
       <p>Mint arrows boost speed and reload, orange pools burn while lit, and paired purple gates teleport tanks. A shield absorbs three seconds of damage. Meteor circles warn of incoming strikes. Each species has three active volleys in Arena. Rebound can hit itself.</p>
       <p>X-ray shows nearby danger from tanks and shots. Every tenth of a second the brains see the same world and choose their next move.</p>

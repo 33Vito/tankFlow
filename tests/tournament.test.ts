@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { roundRobin } from '../src/engine/tournament.ts'
+import { payoff, roundRobin } from '../src/engine/tournament.ts'
 import { builtins } from '../src/brains/registry.ts'
 import { Replay } from '../src/engine/replay.ts'
 
@@ -16,3 +16,14 @@ test('a round robin plays every pair per seed, conserves ratings and records wat
     expect(end.winner).toBe(winner)
   }
 })
+
+test('each founder scores 35–65% over twelve fixed Arena seeds', () => {
+  let final
+  for (const result of roundRobin(builtins, 1042, 12)) final = result.standings
+  expect(final).toHaveLength(6)
+  for (const row of final!) {
+    expect(row.played).toBe(60)
+    expect(payoff(row), row.id).toBeGreaterThanOrEqual(0.35)
+    expect(payoff(row), row.id).toBeLessThanOrEqual(0.65)
+  }
+}, 20000)

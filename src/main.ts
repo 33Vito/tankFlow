@@ -55,19 +55,20 @@ const dialog = $<HTMLDialogElement>('dialog:has(#config)')
 const editor = $<HTMLTextAreaElement>('textarea')
 editor.value = template
 const eco = ecology(params, seed, toast)
+const season = () => mode === 'ecology' || mode === 'teams'
 const league = tournament(() => match.state.seed, watch)
 const current = () => (mode === 'replay' && replay ? replay : match)
 Object.defineProperty(window, '__tankflow', {
   get() {
-    const state = mode === 'ecology' ? eco.state : current().state
+    const state = season() ? eco.state : current().state
     return {
       ...eco.snapshot,
-      seed: mode === 'ecology' ? eco.seed : current().log.seed,
+      seed: season() ? eco.seed : current().log.seed,
       tick: state?.tick ?? 0,
       state,
       winner: state?.winner ?? null,
       mode,
-      playing: mode === 'ecology' ? eco.playing : playing,
+      playing: season() ? eco.playing : playing,
       mind,
       speed,
       follow,
@@ -90,13 +91,13 @@ function sync() {
   const { log } = current()
   const config = log.arena
   const events = config.drops.map((d) => d.kind + '@' + d.tick).join(',')
-  const hash =
-    mode === 'ecology'
-      ? eco.url()
-      : `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}&format=${config.format}&map=${config.map}&drops=${events}`
+  const hash = season()
+    ? eco.url()
+    : `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}&format=${config.format}&map=${config.map}&drops=${events}`
   history.replaceState(null, '', '#' + hash)
   for (const el of document.querySelectorAll<HTMLElement>('[data-mode]')) {
     el.classList.toggle('active', el.dataset.mode === mode)
+    el.setAttribute('aria-current', el.dataset.mode === mode ? 'page' : 'false')
   }
   for (const el of document.querySelectorAll<HTMLElement>('[data-speed]')) {
     el.setAttribute('aria-pressed', String(Number(el.dataset.speed) === speed))
@@ -156,9 +157,12 @@ function changeMode(next: string) {
   mode = next
   playing = next === 'arena' ? resume : next === 'replay'
   for (const id of ['ecology', 'tournament', 'lab', 'learn', 'broadcast']) {
-    $('#' + id).hidden = id !== next && !(id === 'broadcast' && ['arena', 'replay'].includes(next))
+    $('#' + id).hidden =
+      id === 'ecology'
+        ? !season()
+        : id !== next && !(id === 'broadcast' && ['arena', 'replay'].includes(next))
   }
-  eco.activate(mode === 'ecology')
+  eco.activate(season(), mode === 'teams')
   if (next === 'tournament') league.open()
   view = new Broadcast($('#broadcast canvas'))
   sync()
@@ -261,7 +265,7 @@ $('#next').onclick = () => seek(replay!.state.tick + 1)
 timeline.oninput = () => seek(timeline.valueAsNumber)
 $('#back').onclick = () => changeMode('ecology')
 $('#share').onclick = async () => {
-  if (mode === 'ecology' ? eco.custom : current().log.ids.includes('custom'))
+  if (season() ? eco.custom : current().log.ids.includes('custom'))
     return toast('Lab code is local and cannot be shared.')
   try {
     await navigator.clipboard.writeText(location.href)
@@ -332,8 +336,8 @@ $('#enter').onclick = async () => {
     if (!code.trim()) throw Error('Write a strategy first')
     await validator.load(code)
     $('#error').textContent = ''
-    eco.enter(code)
     changeMode('ecology')
+    eco.enter(code)
   } catch (e) {
     $('#error').textContent = String(e)
   } finally {
@@ -350,7 +354,7 @@ $('#fight').onclick = () => {
 }
 window.addEventListener('keydown', (e) => {
   if (
-    mode === 'ecology' &&
+    season() &&
     e.key === ' ' &&
     !e.repeat &&
     e.target === document.body &&
@@ -389,7 +393,7 @@ window.addEventListener('hashchange', () => location.reload())
 
 // Repaint even while paused. Only the animation clock may advance a match.
 function redraw() {
-  if (mode === 'ecology') eco.redraw()
+  if (season()) eco.redraw()
   else if (!$('#broadcast').hidden) view.draw(current().state, mind, follow, 0)
 }
 const observer = new ResizeObserver(redraw)
@@ -404,7 +408,7 @@ let last = performance.now(),
 async function animate(now: number) {
   const dt = Math.max(0, Math.min(0.12, (now - last) / 1000))
   last = now
-  if (mode === 'ecology') eco.draw(dt)
+  if (season()) eco.draw(dt)
   if (!$('#broadcast').hidden) {
     const game = current()
     if (playing && !dialog.open) {

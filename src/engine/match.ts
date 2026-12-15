@@ -4,7 +4,7 @@ import { distance, bearing } from './geometry.ts'
 import { pathfind, steer } from '../brains/helpers.ts'
 import type { Brain, Decision, Observation } from '../brains/api.ts'
 import { idle } from '../brains/api.ts'
-import { advance, initial, THINK } from './physics.ts'
+import { advance, initial, rivals, THINK } from './physics.ts'
 import type { State, Rules } from './physics.ts'
 
 export interface Recording {
@@ -51,7 +51,7 @@ export class Match {
       tick,
       maze,
       self: { ...tanks[i] },
-      enemies: tanks.filter((t, j) => t.hp && i !== j).map((t) => ({ ...t })),
+      enemies: tanks.filter((t) => t.hp && rivals(t, tanks[i])).map((t) => ({ ...t })),
       bullets: bullets.map((b) => ({ ...b, struck: [...b.struck], v: { ...b.v } })),
     }
   }

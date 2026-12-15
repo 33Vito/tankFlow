@@ -11,6 +11,8 @@ export interface Arena {
   format: keyof typeof formats
   map: keyof typeof maps
   drops: Drop[]
+  // Two adjacent slots per side in a Team Ecology match.
+  sides?: [string, string]
 }
 
 export const hub = { x: 480, y: 280 }

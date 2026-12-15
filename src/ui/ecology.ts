@@ -2,12 +2,13 @@ import TournamentWorker from './tournament.worker.ts?worker'
 import { tryWorker } from './worker.ts'
 import { runGeneration } from './generation.ts'
 import { builtins, custom } from '../brains/registry.ts'
+import { DRAFT_INTERVAL, teamShare } from '../ecology/alliances.ts'
 import { levers, parseShocks, rulesAt } from '../ecology/index.ts'
 import type { Generation, Shock } from '../ecology/index.ts'
 import type { Moment } from '../ecology/events.ts'
 import type { Duel } from '../ecology/payoff.ts'
 import { brier, founders, growth } from '../ecology/population.ts'
-import { area, feed, fitness, genomes, matrix, simplex, ticks } from './charts.ts'
+import { area, feed, fitness, genomes, matrix, scoreboard, simplex, ticks } from './charts.ts'
 import { $, button } from './layout.ts'
 import { skyline } from './skyline.ts'
 import { icon } from './icons.ts'
@@ -34,6 +35,10 @@ const markup = `
       <button id="predict">${icon('predict')} Predict</button>
     </div>
   </div>
+  <article class="panel" id="scoreboard" hidden>
+    <h2>${icon('teams')}2v2 alliances<small id="draft"></small></h2>
+    <div id="alliances"></div>
+  </article>
   <div id="eco-grid">
     <article class="panel" id="shares">
       <h2>${icon('chart')}Population share<small id="census"></small></h2>
@@ -44,7 +49,7 @@ const markup = `
     <article class="panel" id="payoff">
       <h2>${icon('matrix')}Payoff matrix<small>Row score %</small></h2>
       <div id="matrix" data-testid="matrix"></div>
-      <footer><span>0</span><i></i><span>100</span><small>${icon('play')} Select a duel</small></footer>
+      <footer><span>0</span><i></i><span>100</span><small>${icon('play')} Select a match</small></footer>
     </article>
     <article class="panel" id="ranking">
       <h2>${icon('fitness')}Fitness<small>Δ share (pp)</small></h2>
@@ -57,7 +62,7 @@ const markup = `
     </article>
     <article class="panel" id="simplex"><h2>${icon('simplex')}Simplex<small id="dominants"></small></h2><div id="triangle"></div></article>
   </div>
-  <dialog id="theater" aria-label="Duel replay"></dialog>
+  <dialog id="theater" aria-label="Match replay"></dialog>
   <dialog id="policy"><form id="policy-form">
     <div class="heading"><h2>Policy shock</h2><button type="button" aria-label="Close">${icon('close')}</button></div>
     <p id="apply-at"></p>
@@ -91,7 +96,8 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   let shocks = parseShocks(params.getAll('shock').join(','))
   let history = [founders(builtins)]
   let events: Moment[] = []
-  const records = new Map<number, Duel>()
+  let teams = params.get('mode') === 'teams'
+  let records = new Map<number, Duel>()
   let upsetRecord = 0
   let result: Generation | undefined
   let worker: Worker | undefined
@@ -112,7 +118,7 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   function url() {
     const timeline = shocks.map((s) => s.key + ':' + s.value + '@' + s.generation).join(',')
     return (
-      'mode=ecology&seed=' +
+      (teams ? 'mode=teams&seed=' : 'mode=ecology&seed=') +
       seed +
       '&gens=' +
       limit +
@@ -131,6 +137,7 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     $('#gen b').textContent = String(generation()).padStart(2, '0')
     $('#gen span').textContent = '/ ' + limit
     $('#eco-seed').textContent = 'Seed #' + seed
+    btn('eco-seed').title = 'Change seed and season length'
     btn('eco-step').disabled = complete()
     btn('shock').disabled = complete()
     btn('predict').disabled = complete() || !!pick
@@ -140,46 +147,50 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   function display() {
     status()
     const latest = events.at(-1)!
-    let bulletin =
+    const bulletin =
       events
         .slice()
         .reverse()
         .find(
           (e) => e.generation === latest.generation && ['invasion', 'extinction', 'shock'].includes(e.type),
         ) ?? latest
-    if (generation() - latest.generation > 1) {
-      const leader = pop().reduce((a, b) => (a.share >= b.share ? a : b))
-      bulletin = {
-        generation: generation(),
-        type: 'dominance',
-        message: leader.name + ' leads with ' + (leader.share * 100).toFixed(1) + '% of the population',
-      }
+    let tag =
+      bulletin.type === 'dominance' ? 'Lead change' : bulletin.type === 'start' ? 'Kickoff' : bulletin.type
+    let message = bulletin.message
+    if (complete() || generation() - latest.generation > 1) {
+      const field = result?.alliances?.map((a) => ({ name: a.name, share: teamShare(a, pop()) })) ?? pop()
+      const best = Math.max(...field.map((s) => s.share))
+      const leaders = field.filter((s) => s.share === best)
+      tag = complete() ? 'Final' : 'Leader'
+      message =
+        leaders.map((s) => s.name).join(' + ') +
+        (leaders.length > 1 ? ' tie at ' : complete() ? ' finishes first at ' : ' leads with ') +
+        (best * 100).toFixed(1) +
+        '% of the population'
     }
     const h = $('#headline')
-    if (h.dataset.event !== bulletin.message) {
-      h.dataset.event = bulletin.message
-      const tag =
-        bulletin.type === 'dominance'
-          ? bulletin.generation === latest.generation
-            ? 'Lead change'
-            : 'Leader'
-          : bulletin.type === 'start'
-            ? 'Kickoff'
-            : bulletin.type
-      h.innerHTML = '<strong>' + tag + '</strong><span>' + bulletin.message + '</span>'
+    if (h.dataset.event !== tag + message) {
+      h.dataset.event = tag + message
+      h.innerHTML = '<strong>' + tag + '</strong><span>' + message + '</span>'
     }
-    area(history, shocks)
+    area(history, shocks, pace.value === 'fast')
     feed(events)
     simplex(history)
     genomes(pop())
-    $('#census').textContent = pop().length + ' species  ·  ' + matches.toLocaleString('en-US') + ' duels'
-    $('#event-total').textContent = events.length + ' events'
+    $('#census').textContent =
+      pop().length + ' species  ·  ' + matches.toLocaleString('en-US') + (teams ? ' matches' : ' duels')
+    $('#event-total').textContent = events.length === 1 ? '1 event' : events.length + ' events'
+    if (teams) {
+      const next = Math.ceil(Math.max(1, generation()) / DRAFT_INTERVAL) * DRAFT_INTERVAL + 1
+      $('#draft').textContent = complete() || next > limit ? 'Final lineups' : 'Next draft · Gen ' + next
+    }
     if (result) {
+      scoreboard(result)
       matrix(result)
       fitness(result, history.at(-2)!)
-      clip.add(result.highlight)
     } else {
-      $('#matrix').innerHTML = $('#fitness').innerHTML = ''
+      $('#alliances').innerHTML = '<p>The opening draft pairs the six founders in generation 1.</p>'
+      $('#matrix').innerHTML = $('#fitness').innerHTML = '<p>Results appear after the first generation.</p>'
       clip.clear()
     }
   }
@@ -220,6 +231,7 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
       records.set(r.generation, r.upset)
       upsetRecord = r.upset.upset
     }
+    clip.add(r.highlight)
     result = r
     events.push(...r.events)
     matches += r.matches
@@ -232,7 +244,7 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     if (busy || complete() || !active || section.querySelector('dialog[open]')) return
     busy = true
     const request = {
-      job: { seed, generation: generation() + 1, history: history.slice(-32), shocks, upsetRecord },
+      job: { seed, teams, generation: generation() + 1, history: history.slice(-32), shocks, upsetRecord },
       source,
     }
     worker ??= tryWorker(TournamentWorker)
@@ -257,12 +269,13 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     source = code
     history = [founders(code ? [...builtins, custom] : builtins)]
     result = pick = undefined
-    records.clear()
+    records = new Map()
     upsetRecord = matches = score = predictions = 0
     events = [
       { generation: 0, type: 'start', message: pop().length + ' species at equal shares · Seed #' + seed },
     ]
     running = true
+    $('#moments').replaceChildren()
     display()
     schedule()
   }
@@ -378,11 +391,77 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   $('#reel').addEventListener('click', () => {
     if ($<HTMLDialogElement>('#theater').open) cancel()
   })
+  function setFormat() {
+    $('#scoreboard').hidden = !teams
+    $('#ecology h1').innerHTML = (teams ? 'Team' : 'Strategy') + ' <em>Ecology</em>'
+    $('#ranking h2').innerHTML =
+      icon('fitness') + (teams ? 'Team fitness' : 'Fitness') + '<small>Δ share (pp)</small>'
+    $('#payoff h2').innerHTML =
+      icon('matrix') + (teams ? 'Team payoffs' : 'Payoff matrix') + '<small>Row score %</small>'
+    delete $('#plot').dataset.selected
+    $('#moments').replaceChildren()
+  }
+
+  // Both seasons share one dashboard and worker, but keep independent results.
+  function save() {
+    return {
+      seed,
+      limit,
+      shocks,
+      history,
+      events,
+      records,
+      upsetRecord,
+      result,
+      running,
+      source,
+      score,
+      predictions,
+      matches,
+      pick,
+      speed: pace.value,
+      clips: clip.archive,
+    }
+  }
+  let other: ReturnType<typeof save> | undefined
+  function switchSeason() {
+    cancel()
+    const saved = other
+    other = save()
+    teams = !teams
+    setFormat()
+    if (!saved) {
+      shocks = shocks.slice()
+      reset('')
+      return
+    }
+    ;({
+      seed,
+      limit,
+      shocks,
+      history,
+      events,
+      records,
+      upsetRecord,
+      result,
+      running,
+      source,
+      score,
+      predictions,
+      matches,
+      pick,
+    } = saved)
+    pace.value = saved.speed
+    clip.restore(saved.clips)
+    display()
+  }
+  setFormat()
   reset()
   new ResizeObserver(() => ticks(generation())).observe($('#plot'))
   return {
-    activate(on: boolean) {
+    activate(on: boolean, teamMode: boolean) {
       active = on
+      if (on && teams !== teamMode) switchSeason()
       if (on) schedule()
       else cancel()
     },
@@ -398,6 +477,11 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
     get snapshot() {
       return {
         generation: generation(),
+        alliances: result?.alliances?.map((a) => ({
+          name: a.name,
+          members: a.members.map((s) => s.id),
+          share: teamShare(a, pop()),
+        })),
         shares: Object.fromEntries(pop().map((s) => [s.id, s.share])),
         events,
       }
