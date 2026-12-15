@@ -30,7 +30,7 @@ test('shots can return to the shooter and restore ammunition', () => {
   const s = initial(22, ['a', 'b'])
   Object.assign(s.tanks[0], { x: 28, y: 40, heading: Math.PI })
   for (let i = 0; i < 20; i++) advance(s, [{ ...idle().action, fire: true }, idle().action])
-  expect(s.tanks[0]).toMatchObject({ hp: 4, ammo: 3 })
+  expect(s.tanks[0]).toMatchObject({ hp: 3, ammo: 3 })
 })
 
 test('a broken brain safely idles and even a stalemate ends', () => {
@@ -44,7 +44,13 @@ test('a broken brain safely idles and even a stalemate ends', () => {
       throw Error('oops')
     },
   }
-  const match = new Match(1, [brain, { ...brain, id: 'still', think: () => idle() }])
+  const match = new Match(1, [brain, { ...brain, id: 'still', think: () => idle() }], {
+    ammo: 2,
+    life: 240,
+    openness: 65,
+    timer: LIMIT / 60,
+    selfHit: true,
+  })
   for (let i = 0; i <= LIMIT; i++) match.step()
   expect(match.state).toMatchObject({ tick: LIMIT, done: true, winner: null })
   expect(match.log.frames[0][0].thought.caption).toContain('error')

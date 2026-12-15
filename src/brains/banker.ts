@@ -3,11 +3,11 @@ import { hunt, predictedHit, steer, trace } from './helpers.ts'
 
 export const banker: Brain = {
   id: 'banker',
-  name: 'Banker',
-  color: '#ffb444',
+  name: 'Rebound',
+  color: '#ffdb32',
   algorithm: 'Ricochet search',
   description:
-    'Banker searches for shots through up to three reflections. Banker only fires when the current heading predicts a bank hit. Great around corners, vulnerable to moving targets.',
+    'Rebound searches for shots through up to three reflections. Rebound only fires when the current heading predicts a bank hit. Great around corners, vulnerable to moving targets.',
   think(o, memory) {
     const now = trace(o, o.self.heading, 3)
     const hit = predictedHit(o, now)

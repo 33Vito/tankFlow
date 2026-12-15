@@ -1,3 +1,4 @@
+import { bodyFor, type Body } from '../engine/traits.ts'
 const paths: Record<string, string> = {
   ecology: 'M3 19V5m0 14h18M6 14l5-6 4 4 6-8M6 18l5-5 4 3 6-6',
   chart: 'M3 4v16h18M4 15l5-6 5 3 6-8M4 19l5-5 5 3 6-6',
@@ -33,6 +34,7 @@ const paths: Record<string, string> = {
   coward: 'M12 2 4 5v6q0 6 8 11 8-5 8-11V5zM8 12l3 3 5-6',
   flocker: 'M12 2l4 8-4-2-4 2zM6 12l4 8-4-2-4 2zm12 0 4 8-4-2-4 2z',
   gambler: 'M9 4h6q5 0 5 5v6q0 5-5 5H9q-5 0-5-5V9q0-5 5-5zM8 8h.5m7.5 0h.5M12 12h.5M8 16h.5m7.5 0h.5',
+  prism: 'M12 2 2 12l10 10 10-10zM12 7l5 5-5 5-5-5z',
   custom: 'M7 7l-5 5 5 5m10 0 5-5-5-5M14 4l-4 16',
   prev: 'M5 5v14m13-14L8 12l10 7z',
   next: 'M19 5v14M6 5l10 7-10 7z',
@@ -44,4 +46,30 @@ const paths: Record<string, string> = {
 export function icon(name: string) {
   const fill = ['play', 'pause'].includes(name) ? 'currentColor' : 'none'
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
+}
+
+// Side profiles for the broadcast scorecards. Hulls and turrets are independent.
+const silhouettes: Record<string, string> = {
+  Dart: 'M4 17l6-7h13l10 7zM7 10V5l7 6z',
+  Fortress: 'M3 18V9h5V5h16v5h4v8z',
+  Skimmer: 'M3 16l3-3 4-8 5 7h10l6 4z',
+  'Twin fin': 'M4 16V5l9 6h12l6 6zM14 13V4l6 9z',
+  Bruiser: 'M4 18V8h15l4 3h5l5 7z',
+  Diamond: 'M2 17 14 3h5l10 14z',
+}
+const turrets = {
+  rail: 'M16 10h24v2H16zM32 9h5v5h-5z',
+  bank: 'M18 8h17v5H18zM32 6h6v9h-6z',
+  mine: 'M14 14l5-9h7l-3 9z',
+  seeker: 'M18 7h12l4 2-4 2H18zM18 12h14l4 2-4 2H18z',
+  scatter: 'M17 6h17v3H17zM21 11h14v3H21z',
+  laser: 'M17 8h19l-4 3H17zM17 15h19l-4-3H17z',
+}
+export function badge(id: string, body: Body = bodyFor(id)) {
+  return `<svg class="badge" aria-hidden="true" viewBox="0 0 40 28" fill="currentColor">
+    <path d="${silhouettes[body.hull]}"/><path d="${turrets[body.weapon]}"/>
+    <path d="M2 18h31l-5 8H6z" fill="#100c25" stroke="currentColor" stroke-width="2"/>
+    <path d="M8 20h4v4H8zm7 0h4v4h-4zm7 0h4v4h-4z"/>
+    <path d="M8 13h9l-2 3H6z" fill="#2f185e"/><path d="M11 10h5v2h-5z" fill="#fff"/>
+  </svg>`
 }

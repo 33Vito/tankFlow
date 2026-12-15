@@ -1,7 +1,15 @@
+import type { Body, Ammo } from '../engine/traits.ts'
 import type { Point } from '../engine/geometry.ts'
 import type { Maze } from '../engine/maze.ts'
 
-export interface Tank extends Point {
+export interface Tank extends Point, Body {
+  charge: number
+  aim: number
+  boost: number
+  warp: number
+  shield: number
+  points: number
+  fired: number
   id: string
   heading: number
   hp: number
@@ -10,6 +18,9 @@ export interface Tank extends Point {
   kills: number
 }
 export interface Bullet extends Point {
+  weapon: Ammo
+  struck: string[]
+  volley: number
   owner: string
   v: Point
   age: number
@@ -39,6 +50,7 @@ export interface Decision {
   thought: { caption: string; overlays: Overlay[] }
 }
 export interface Brain {
+  body?: Body
   id: string
   name: string
   color: string

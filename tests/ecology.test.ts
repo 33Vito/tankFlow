@@ -96,7 +96,9 @@ test('all cells have replayable samples including mirrors and retain the observe
       expect(state.done).toBe(true)
       expect(state.tick).toBe(d.ticks)
       expect(state.impacts.length).toBe(d.hits)
-      expect(0.5 + (state.tanks[0].hp - state.tanks[1].hp) / 4).toBe(d.score)
+      expect(
+        0.5 + (state.tanks[0].hp / state.tanks[0].maxHp - state.tanks[1].hp / state.tanks[1].maxHp) / 2,
+      ).toBe(d.score)
     }),
   )
 })
@@ -110,7 +112,7 @@ test('a lost species is reported as extinct', () => {
   expect(detect([before], before, after, 2)).toContainEqual({
     type: 'extinction',
     generation: 2,
-    message: 'Cartographer left the population',
+    message: 'Vector left the population',
   })
 })
 

@@ -1,15 +1,21 @@
 import type { Generation, Shock } from '../ecology/index.ts'
 import type { Species } from '../ecology/population.ts'
 import type { Moment } from '../ecology/events.ts'
-import { icon } from './icons.ts'
+import { ammoNames } from '../engine/traits.ts'
+import { icon, badge } from './icons.ts'
 import { $ } from './layout.ts'
 
 const pct = (x: number) => (x * 100).toFixed(1) + '%'
 const short = (s: Species) => (s.born ? s.id.toUpperCase() : s.name)
 const share = (pop: Species[], id: string) => pop.find((s) => s.id === id)?.share ?? 0
-const dot = (s: Species) => `<i style="background:${s.color}"></i>`
+
 const legend = (pop: Species[]) =>
-  pop.map((s) => `<span title="${s.name}">${dot(s)}${short(s)} <b>${pct(s.share)}</b></span>`).join('')
+  pop
+    .map(
+      (s) =>
+        `<span style="--team:${s.color}" title="${s.name} · ${s.body.hull} · ${ammoNames[s.body.weapon]}">${badge(s.base, s.body)}${short(s)} <b>${pct(s.share)}</b></span>`,
+    )
+    .join('')
 
 export function ticks(end: number) {
   const axis = $('#axis')
@@ -26,6 +32,17 @@ export function area(history: Species[][], shocks: Shock[]) {
   const rows = end ? history : [history[0], history[0]]
   const x = (i: number) => Math.round((i * 100000) / (rows.length - 1)) / 100
   const y = rows.map(() => 200)
+  const animate = end > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  // Start each new segment collapsed on the previous endpoint. The older samples
+  // slide left together, retaining shared boundaries throughout the transition.
+  function tween(d: string) {
+    if (!animate) return ''
+    const start = d.replace(
+      /([\d.]+),([\d.]+)/g,
+      (_, x, y) => Math.min(1000, (Number(x) * end) / (end - 1)) + ',' + y,
+    )
+    return `<animate attributeName="d" from="${start}" to="${d}" dur=".45s"/>`
+  }
   // Shared cubic boundaries have horizontal tangents and cannot cross between samples.
   function line(ys: number[], start: number, reverse: boolean) {
     const coords = ys.map((v, i) => [x(i + start), Math.round(v * 100) / 100])
@@ -48,9 +65,9 @@ export function area(history: Species[][], shocks: Shock[]) {
     const bottom = line(y.slice(start, stop), start, true)
     for (let i = start; i < stop; i++) y[i] -= 200 * share(rows[i], s.id)
     const top = line(y.slice(start, stop), start, false)
-    shapes += `<linearGradient id="fill-${s.id}" x2="0" y2="1"><stop stop-color="${s.color}" stop-opacity=".86"/><stop offset="1" stop-color="${s.color}" stop-opacity=".5"/></linearGradient>
-      <path d="${top + bottom}Z" fill="url(#fill-${s.id})"><title>${s.name}</title></path>
-      <path d="${top}" stroke="${s.color}" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/>`
+    shapes += `<linearGradient id="fill-${s.id}" x2="0" y2="1"><stop stop-color="${s.color}" stop-opacity="1"/><stop offset="1" stop-color="${s.color}" stop-opacity=".72"/></linearGradient>
+      <path d="${top + bottom}Z" fill="url(#fill-${s.id})"><title>${s.name}</title>${tween(top + bottom + 'Z')}</path>
+      <path d="${top}" stroke="#100927" stroke-width="1.4" fill="none" vector-effect="non-scaling-stroke">${tween(top)}</path>`
   }
   const markers = [...new Set(shocks.filter((s) => s.generation <= end).map((s) => s.generation))].map(
     (g) =>
@@ -113,7 +130,7 @@ export function area(history: Species[][], shocks: Shock[]) {
 export function matrix(r: Generation) {
   const el = $('#matrix')
   const team = (s: Species, row = false) =>
-    `<span title="${s.name}" style="color:${s.color}">${s.born && !row ? short(s) : icon(s.base)}</span>`
+    `<span title="${s.name}" style="color:${s.color}">${s.born && !row ? short(s) : badge(s.base, s.body)}</span>`
   el.style.setProperty('--n', String(r.entrants.length))
   el.innerHTML =
     '<small>vs</small>' +
@@ -124,7 +141,7 @@ export function matrix(r: Generation) {
           `<div>${team(r.entrants[i], true)}${short(r.entrants[i])}</div>` +
           row
             .map((v, j) => {
-              const tint = v < 0.5 ? '#f5617d' : '#25cfad'
+              const tint = v < 0.5 ? '#ff2676' : '#14f6ca'
               const title =
                 r.entrants[i].name +
                 ' vs ' +
@@ -135,8 +152,8 @@ export function matrix(r: Generation) {
                 r.counts[i][j] +
                 (r.counts[i][j] === 1 ? ' duel' : ' duels')
               return `<button data-cell="${i},${j}" title="${title}" aria-label="Play ${title}"
-        ><svg aria-hidden="true"><rect width="100%" height="100%" rx="5" style="fill:color-mix(in srgb,${tint} ${Math.abs(v - 0.5) * 142}%,#232e40)"/>
-        <text x="50%" y="50%" text-anchor="middle" dy=".35em" fill="${v > 0.86 ? '#071920' : '#fff'}">${Math.round(v * 100)}</text></svg></button>`
+        ><svg aria-hidden="true"><rect width="100%" height="100%" rx="5" style="fill:color-mix(in srgb,${tint} ${Math.abs(v - 0.5) * 175}%,#2a2348)"/>
+        <text x="50%" y="50%" text-anchor="middle" dy=".35em" fill="${v > 0.78 ? '#071920' : '#fff'}">${Math.round(v * 100)}</text></svg></button>`
             })
             .join(''),
       )
@@ -150,7 +167,7 @@ export function fitness(r: Generation, previous: Species[]) {
     .map(({ s, f }) => {
       const delta = share(r.population, s.id) - share(previous, s.id)
       return `<button style="--team:${s.color}" title="${s.name} · fitness ${pct(f)}">
-      <span>${icon(s.base)}${short(s)}</span><svg class="bar" aria-hidden="true">
+      <span>${badge(s.base, s.body)}${short(s)}</span><svg class="bar" aria-hidden="true">
         <rect width="100%" y="5" height="10" rx="3" fill="#253041"/>
         <rect width="${f * 100}%" y="5" height="10" rx="3" fill="${s.color}"/>
         <line x1="50%" x2="50%" y2="20" stroke="#ffffff90" stroke-dasharray="3 2"/>
@@ -224,6 +241,7 @@ export function genomes(pop: Species[]) {
   $('#genes').innerHTML = pop
     .map(
       (s) => `<tr><td style="color:${s.color}">${s.name}</td><td>${pct(s.share)}</td>
+    <td>${s.body.hull}</td><td>${ammoNames[s.body.weapon]}</td><td>${s.body.maxHp}</td><td>${s.body.radius}</td><td>${s.body.speed.toFixed(2)}</td><td>${s.body.turn.toFixed(3)}</td>
     <td>${s.genome.aggression.toFixed(2)}×</td><td>${s.genome.ricochet}</td><td>${s.genome.caution}</td><td>${s.genome.discipline}</td></tr>`,
     )
     .join('')

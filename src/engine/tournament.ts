@@ -1,4 +1,5 @@
 import type { Brain } from '../brains/api.ts'
+import { THINK } from './physics.ts'
 import { Match } from './match.ts'
 import type { Recording } from './match.ts'
 
@@ -22,7 +23,12 @@ export function* roundRobin(brains: Brain[], seed: number, count: number): Gener
   for (let n = 0; n < count; n++) {
     for (let i = 0; i < brains.length; i++)
       for (let j = i + 1; j < brains.length; j++) {
-        const match = new Match((seed + n) >>> 0, [brains[i], brains[j]])
+        const map = (['circuit', 'forge', 'rift'] as const)[n % 3]
+        const match = new Match((seed + n) >>> 0, [brains[i], brains[j]], undefined, {
+          format: 'brawl',
+          map,
+          drops: [],
+        })
         while (!match.state.done) match.step()
         const { winner, tanks } = match.state
         const a = table[i],
@@ -37,6 +43,15 @@ export function* roundRobin(brains: Brain[], seed: number, count: number): Gener
           row.played++
           row.kills += tanks[idx].kills
           row.deaths += Number(!tanks[idx].hp)
+        }
+        // League playback needs the inputs but never renders private thought overlays.
+        // Drop sampled futures before retaining or posting dozens of full recordings.
+        for (let tick = 0; tick < match.log.frames.length; tick += THINK) {
+          const frame = match.log.frames[tick].map(({ action, thought }) => ({
+            action,
+            thought: { caption: thought.caption, overlays: [] },
+          }))
+          match.log.frames.fill(frame, tick, tick + THINK)
         }
         yield {
           winner,

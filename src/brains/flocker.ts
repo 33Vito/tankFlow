@@ -4,8 +4,8 @@ import { hunt, steer } from './helpers.ts'
 
 export const flocker: Brain = {
   id: 'flocker',
-  name: 'Flocker',
-  color: '#ad89ff',
+  name: 'Orbit',
+  color: '#b283ff',
   algorithm: 'Boids steering',
   description:
     'Steering blends attraction to the group, alignment with nearby headings and repulsion at close range. Good at circling a crowd, weaker in duels.',

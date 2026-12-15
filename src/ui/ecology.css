@@ -1,166 +1,3 @@
-body:has(#ecology:not([hidden])) .wrap {
-  width: min(1440px, 94%);
-  min-width: 0;
-}
-header .wrap {
-  gap: clamp(18px, 3vw, 55px);
-}
-nav {
-  gap: 4px;
-}
-nav button {
-  padding: 0 12px;
-}
-#ecology {
-  font-variant-numeric: tabular-nums;
-  padding-bottom: 36px;
-}
-#ecology .heading {
-  gap: 14px;
-  flex-wrap: wrap;
-  margin: 24px 0 20px;
-}
-#ecology h1 {
-  font-size: clamp(26px, 2.4vw, 36px);
-}
-#live,
-#gen,
-#transport,
-#policies,
-#matrix > div,
-#matrix span,
-#ecology footer,
-#ecology footer small,
-.key,
-.key span,
-#fitness span {
-  display: flex;
-  align-items: center;
-}
-#live {
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-size: 10px;
-  font-weight: 750;
-  color: var(--muted);
-  gap: 7px;
-  border-radius: 6px;
-  padding: 6px 9px;
-  background: #ffffff08;
-}
-#live.on {
-  color: var(--accent);
-  background: #baff630d;
-  border: 1px solid #baff6326;
-}
-#live:before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 9px currentColor;
-}
-#gen {
-  border-left: 1px solid #354052;
-  padding-left: 16px;
-  color: #c5d0e1;
-  gap: 7px;
-  font:
-    600 18px Space,
-    sans-serif;
-}
-#gen b {
-  color: white;
-  font-size: 23px;
-  font-variant-numeric: tabular-nums;
-}
-#gen span {
-  color: #8e9cb1;
-  font:
-    500 14px Inter,
-    sans-serif;
-}
-#transport {
-  margin-left: auto;
-  gap: 5px;
-}
-#ecology button,
-#ecology select {
-  font-size: 13px;
-}
-#ecology select {
-  background: #141e2c;
-  border: 1px solid #2c384b;
-  border-radius: 8px;
-  color: #dce6f6;
-  cursor: pointer;
-  height: 38px;
-  padding: 0 9px;
-  font-family: Inter, sans-serif;
-}
-#eco-seed {
-  color: var(--muted);
-  padding-inline: 7px;
-}
-#eco-play.primary {
-  padding: 0;
-}
-#transport .square {
-  height: 37px;
-  width: 37px;
-}
-#policies {
-  border-left: 1px solid #323e50;
-  padding-left: 16px;
-  gap: 10px;
-}
-#policies button {
-  height: 38px;
-  border: 1px solid;
-  background: #151d2a;
-}
-#policies #shock {
-  color: #ffc166;
-  border-color: #ffb4444a;
-  background: #ffb4440b;
-}
-#policies #predict {
-  color: #ccff90;
-  border-color: #bafa634a;
-  background: #bcfa630b;
-}
-#policies button:hover {
-  filter: brightness(1.22);
-}
-#eco-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.06fr);
-  gap: 18px;
-  grid-template-rows: clamp(340px, 26.2vw, 396px) auto auto;
-}
-#eco-grid .panel,
-#reel {
-  display: flex;
-  flex-direction: column;
-}
-#ecology h2 {
-  font-size: 18px;
-  min-height: 54px;
-  padding: 13px 19px;
-  flex-shrink: 0;
-}
-#ecology h2 svg {
-  width: 19px;
-  height: 19px;
-}
-#ecology small {
-  font-size: 12px;
-}
-#shares,
-#gene-table {
-  grid-column: span 2;
-}
 #plot {
   margin: 23px 29px 36px 62px;
   position: relative;
@@ -171,7 +8,7 @@ nav button {
   position: absolute;
   width: 100%;
   height: 100%;
-  background: #0a111d;
+  background: #100725;
 }
 #axis {
   position: absolute;
@@ -183,7 +20,7 @@ nav button {
 }
 #latest {
   color: var(--accent);
-  background: #bcfa6310;
+  background: #e6ff3710;
 }
 .gridline {
   position: absolute;
@@ -256,7 +93,7 @@ nav button {
   width: max-content;
   display: grid;
   padding: 12px;
-  background: #09101bf5;
+  background: #160c31f5;
   border-radius: 9px;
 }
 #cursor.flip .key {
@@ -268,7 +105,7 @@ nav button {
 }
 #reel {
   height: 100%;
-  background: #101723;
+  background: #18112f;
 }
 #reel h2 {
   gap: 7px;
@@ -286,7 +123,7 @@ nav button {
 #clip-gen {
   color: var(--accent);
   font-size: 11px;
-  background: #bcfa6310;
+  background: #e6ff3710;
   padding: 4px 7px;
   border-radius: 5px;
 }
@@ -297,7 +134,7 @@ nav button {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0c1320;
+  background: #120925;
 }
 #clip-field canvas {
   cursor: zoom-in;
@@ -306,21 +143,6 @@ nav button {
   height: 100%;
   position: absolute;
   inset: 0;
-}
-#clip-toggle {
-  position: absolute;
-  bottom: 9px;
-  left: 12px;
-  background: #060b14dd;
-  color: #fff;
-  border: 1px solid #ffffff30;
-  width: 29px;
-  height: 29px;
-  padding: 0;
-  border-radius: 50%;
-}
-#clip-toggle svg {
-  width: 13px;
 }
 #clip-line {
   position: absolute;
@@ -392,12 +214,14 @@ nav button {
 }
 #matrix {
   display: grid;
-  grid-template-columns: minmax(108px, 1.95fr) repeat(var(--n), minmax(0, 1fr));
+  grid-template-columns: 74px repeat(var(--n), minmax(44px, 1fr));
+  overflow-x: auto;
+  scrollbar-width: thin;
   gap: 4px;
   flex: 1;
-  padding: 12px 19px 6px;
+  padding: 12px 12px 6px;
   grid-template-rows: 21px;
-  grid-auto-rows: minmax(26px, 1fr);
+  grid-auto-rows: minmax(44px, 1fr);
 }
 #matrix > div,
 #fitness span {
@@ -449,7 +273,7 @@ nav button {
   width: 78px;
   height: 7px;
   border-radius: 3px;
-  background: linear-gradient(90deg, #c7576d, #283244, #24b399);
+  background: linear-gradient(90deg, #ff2676, #2a2348, #14f6ca);
 }
 #ecology footer small {
   gap: 6px;
@@ -471,7 +295,7 @@ nav button {
   padding: 0;
   border: 0;
   align-items: center;
-  grid-template-columns: 108px 1fr 35px 42px;
+  grid-template-columns: 100px 1fr 35px 42px;
   gap: 8px;
   font-size: 12px;
 }
@@ -490,10 +314,10 @@ nav button {
   font-style: normal;
 }
 .gain {
-  color: #5fe0b2;
+  color: #22f8c3;
 }
 .loss {
-  color: #ff869c;
+  color: #ff5799;
 }
 #ranking footer span {
   height: 12px;
@@ -507,7 +331,7 @@ nav button {
   inset: 55px 0 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #344155 transparent;
+  scrollbar-color: #412c71 transparent;
   padding: 15px 19px 0;
 }
 #moments > div {
@@ -516,7 +340,7 @@ nav button {
   font-size: 12px;
   line-height: 1.4;
   color: #abbacf;
-  --event: #79b8ff;
+  --event: #30e7fa;
 }
 #moments small {
   margin: 1px 0 0;
@@ -554,16 +378,16 @@ nav button {
 }
 #moments .upset,
 #moments .shock {
-  --event: #ffba59;
+  --event: #ffb444;
 }
 #moments .dominance,
 #moments .success,
 #moments .ess {
-  --event: #b4ef73;
+  --event: #e6ff37;
 }
 #moments .failure,
 #moments .extinction {
-  --event: #ff7f95;
+  --event: #ff5799;
 }
 #moments .invasion,
 #moments .cycle {
@@ -604,393 +428,650 @@ nav button {
 #lab #fight {
   margin-left: 0;
 }
-@media (max-width: 1190px) {
-  #eco-grid {
-    gap: 12px;
-  }
-  #ecology h2 {
-    font-size: 16px;
-    padding-inline: 14px;
-    gap: 7px;
-  }
-  #ecology .heading {
-    gap: 9px;
-  }
-  #policies {
-    padding-left: 9px;
-    gap: 6px;
-  }
-  #policies button {
-    padding: 0 11px;
-  }
-  header .wrap {
-    gap: 14px;
-  }
-  nav {
-    gap: 0;
-  }
-  nav button {
-    padding-inline: 9px;
-  }
-  #fitness > button {
-    grid-template-columns: 106px 1fr 30px 36px;
-    gap: 6px;
-  }
-  #fitness {
-    padding-inline: 12px;
-  }
-  #reel h2 {
-    gap: 4px;
-  }
-}
-@media (min-width: 761px) and (max-width: 1200px) {
-  #eco-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto auto auto;
-    grid-template-areas:
-      "share payoff"
-      "reel fitness"
-      "feed simplex"
-      "genes genes";
-    gap: 12px;
-  }
-  #shares {
-    grid-area: share;
-    min-height: 350px;
-  }
-  #payoff {
-    grid-area: payoff;
-  }
-  #reel-slot {
-    grid-area: reel;
-    min-height: clamp(338px, 33vw, 400px);
-  }
-  #ranking {
-    grid-area: fitness;
-  }
-  #news {
-    grid-area: feed;
-  }
-  #gene-table {
-    grid-area: genes;
-  }
-  #simplex {
-    grid-area: simplex;
-  }
-  #ecology > .heading {
-    margin: 14px 0;
-  }
-  #ecology h2 {
-    min-height: 46px;
-    padding-block: 9px;
-  }
-  #moments {
-    top: 47px;
-  }
-  #gen {
-    font-size: 16px;
-    padding-left: 8px;
-  }
-  #ecology h1 {
-    font-size: 24px;
-  }
-  #ecology footer {
-    padding-block: 8px 12px;
-  }
-}
-@media (max-width: 1060px) {
-  #gen span {
-    display: none;
-  }
-  #transport {
-    gap: 0;
-  }
-  #policies {
-    border: 0;
-    padding: 0;
-  }
-}
-@media (max-width: 960px) {
-  #ecology .heading {
-    gap: 8px;
-  }
-  #transport {
-    order: 4;
-    gap: 10px;
-  }
-  #policies {
-    margin-left: auto;
-  }
-  #gen span {
-    display: block;
-  }
-  #lab .heading {
-    flex-wrap: wrap;
-  }
-}
-@media (max-width: 760px) {
-  #eco-grid {
-    display: flex;
-    flex-direction: column;
-  }
-  #shares {
-    min-height: 330px;
-  }
-  #plot {
-    margin-left: 52px;
-    margin-right: 23px;
-  }
-  #legend {
-    margin-inline: 10px;
-    font-size: 12px;
-    gap: 8px 12px;
-  }
-  #reel-slot {
-    height: clamp(310px, 83vw, 430px);
-  }
-  #transport {
-    gap: 2px;
-    width: auto;
-    margin: 0;
-  }
-  #gen {
-    margin-left: auto;
-  }
-  #ecology h1 {
-    font-size: 22px;
-  }
-  #ecology #gen span {
-    display: none;
-  }
-  #ecology .heading {
-    margin: 16px 0;
-  }
-  #policies button {
-    padding: 0 9px;
-    gap: 5px;
-  }
-  #news {
-    min-height: 335px;
-  }
-  #gene-table {
-    order: 1;
-  }
-}
-@media (max-width: 565px) {
-  #transport {
-    order: 3;
-    margin: auto;
-    width: 100%;
-    justify-content: space-between;
-  }
-  #policies {
-    order: 4;
-    width: 100%;
-    margin: 0;
-  }
-  #policies button {
-    flex: 1;
-  }
-  #eco-seed {
-    padding: 0;
-  }
-  #ecology h1 {
-    font-size: clamp(16px, 5.4vw, 24px);
-  }
-  #live {
-    font-size: 9px;
-    padding: 4px 6px;
-  }
-  #gen b {
-    font-size: 18px;
-  }
-  #gen {
-    gap: 4px;
-    font-size: 14px;
-  }
-  #ecology h2 {
-    font-size: 16px;
-    padding-inline: 12px;
-  }
-  #ecology small {
-    font-size: 11px;
-  }
-  nav button {
-    font-size: 11px;
-    padding: 0 2px;
-  }
-  #lab .primary {
-    padding: 0 10px;
-    font-size: 12px;
-  }
-  #lab h1 {
-    width: 100%;
-  }
-  #lab #enter {
-    margin: 0;
-  }
-  #theater {
-    width: 96%;
-  }
-}
 
-#ecology #theater input {
-  width: calc(100% - 36px);
+#ecology {
+  margin: 18px 0 30px;
+  font-variant-numeric: tabular-nums;
 }
-#ecology dialog {
-  overflow-y: auto;
+.masthead {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #6941ac;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(115deg, #170e36, #371370 60%, #481178);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px 2.3%;
+  min-height: clamp(158px, 13vw, 186px);
+}
+.masthead::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  background:
+    linear-gradient(100deg, #160a37 10%, #280e59 31%, transparent 62%),
+    repeating-linear-gradient(transparent 0 3px, #16002c22 3px 4px);
+}
+.sky {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: auto;
+  z-index: -2;
+  mask-image: linear-gradient(90deg, transparent, black 35%);
+}
+.on-air,
+#live,
+#gen,
+#headline,
+.deck,
+#transport,
+#policies,
+#matrix > div,
+#matrix span,
+#ecology footer,
+#ecology footer small,
+.key,
+.key span,
+#fitness span {
+  display: flex;
+  align-items: center;
+}
+.on-air {
+  gap: 12px;
+}
+#live,
+#headline strong {
+  font-weight: 850;
+  text-transform: uppercase;
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 5px 9px;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  background: #594786;
+}
+#live {
+  gap: 6px;
+}
+#live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+#live.on {
+  background: #ff215f;
+}
+#gen {
+  gap: 7px;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+}
+#gen span {
+  font-weight: 550;
+  color: #c4b5e3;
+}
+#ecology h1 {
+  font-size: clamp(34px, 4.15vw, 62px);
+  line-height: 1;
+  letter-spacing: -0.059em;
+  text-shadow:
+    0 4px 0 #6229afff,
+    0 8px 20px #0a021d99;
+}
+h1 em {
+  color: var(--accent);
+}
+#headline {
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#headline strong {
+  background: #ff388930;
+  color: #ff86be;
+  border: 1px solid #ff38898f;
+  animation: cut 0.28s ease-out;
+}
+@keyframes cut {
+  from {
+    transform: translateX(-16px);
+    opacity: 0.3;
+  }
+}
+.deck {
+  background: linear-gradient(105deg, #21163f, #281653);
+  padding: 10px 16px;
+  margin: 0 0 16px;
+  gap: 10px;
+  border: 1px solid #493372;
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+}
+#transport,
+#policies {
+  gap: 8px;
+}
+#transport button,
+#transport select {
+  background: #130d2d;
+  border: 1px solid #483473;
+}
+#transport .square {
+  width: 44px;
+  color: white;
+}
+#transport #eco-play {
+  background: var(--accent);
+  color: #120725;
+}
+#eco-seed {
+  font-size: 13px;
+  color: #ded3fc;
+}
+#policies {
+  margin-left: auto;
+}
+#policies button {
+  font-weight: 800;
+  gap: 7px;
+  padding-inline: 20px;
+}
+#shock {
+  color: #fff;
+  background: #c51862;
+  border: 1px solid #ff479b;
+}
+#predict {
+  color: #0c0524;
+  background: #23e8ff;
+}
+.deck button:hover {
+  filter: brightness(1.17);
+}
+#eco-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 'share share reel' 'payoff fitness feed' 'genes genes simplex';
+}
+#eco-grid .panel,
+#reel {
+  display: flex;
+  flex-direction: column;
+}
+#ecology h2 {
+  min-height: 54px;
+  padding: 12px 16px;
+  gap: 9px;
+}
+#shares {
+  grid-area: share;
+  min-height: 390px;
+}
+#plot {
+  margin: 20px 24px 35px 55px;
+  min-height: 157px;
+}
+#plot > svg {
+  filter: drop-shadow(0 0 8px #6c17d750);
+}
+#plot::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid white;
+  box-shadow: 0 0 9px #fff;
+  animation: pulse 1.6s infinite alternate;
+  pointer-events: none;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+#legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 8px 18px 16px;
+}
+.key span {
+  gap: 8px;
+  color: var(--team);
+  font-weight: 750;
+}
+.key .badge {
+  width: 31px;
+  height: 24px;
+}
+#legend span {
+  padding: 4px 9px;
+  background: color-mix(in srgb, var(--team) 7%, transparent);
+  border-radius: 6px;
+  font-size: 13px;
+}
+#legend b {
+  margin-left: auto;
+}
+#legend > b {
+  grid-column: span 2;
+  margin: 0;
+}
+#cursor {
+  z-index: 1;
+}
+#reel-slot {
+  grid-area: reel;
+  min-height: 100%;
+}
+#reel-slot #clip-field {
+  min-height: 200px;
+}
+#ecology #reel h2 {
+  gap: 4px;
+  padding: 4px 8px 4px 14px;
+}
+#reel-name {
+  margin-left: 5px;
+}
+#reel h2 > svg {
+  color: #ff448a;
+}
+#reel h2 .square,
+#clip-toggle {
+  width: 44px;
+  height: 44px;
+}
+#clip-gen {
+  white-space: nowrap;
+  color: #ff83b4;
+  background: #ff247522;
+  font-weight: 750;
+}
+#lower {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  min-height: 74px;
+  padding: 10px 14px;
+}
+#clip-toggle {
+  grid-column: 2;
+  grid-row: 1/3;
+  background: #100825;
+  border: 1px solid #594373;
+  border-radius: 50%;
+  padding: 0;
+}
+#clip-head {
+  font:
+    italic 850 17px Inter,
+    sans-serif;
+}
+#clip-why {
+  color: #c6b8ea;
+}
+#slow {
+  top: 8px;
+  font-size: 10px;
+}
+#payoff {
+  grid-area: payoff;
+}
+#ranking {
+  grid-area: fitness;
+}
+#news {
+  grid-area: feed;
+}
+#gene-table {
+  grid-area: genes;
+}
+#gene-table table {
+  white-space: nowrap;
+}
+#simplex {
+  grid-area: simplex;
+}
+#ranking h2 svg {
+  color: #33ffbf;
+}
+#news h2 svg {
+  color: #ff518f;
+}
+#payoff h2 svg {
+  color: #22ecff;
+}
+#matrix > div,
+#matrix > small {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 1;
+  box-shadow: -14px 0 var(--panel);
+}
+#matrix > div span {
+  display: none;
+}
+#matrix {
+  overscroll-behavior-inline: contain;
+}
+#gene-table :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  background: #18112f;
+}
+#matrix > div {
+  font-weight: 650;
+}
+#matrix span .badge {
+  width: 27px;
+  height: 21px;
+}
+#matrix button {
+  font-size: 13px;
+}
+#fitness {
+  padding: 10px 14px;
+}
+#fitness span {
+  color: var(--team);
+  font-size: 13px;
+  font-weight: 700;
+}
+#fitness span svg {
+  width: 24px;
+  height: 20px;
+}
+#fitness > button {
+  grid-template-columns: 99px 1fr 31px 39px;
+}
+#moments button {
+  padding: 0;
+  color: var(--event);
+  vertical-align: middle;
+  height: 44px;
+}
+#moments button svg {
+  width: 15px;
+}
+#theater input {
+  width: calc(100% - 36px);
 }
 #ecology dialog:not(#theater) {
   max-height: 90dvh;
 }
-#reel-slot:empty {
-  border: 1px solid var(--line);
-  border-radius: 15px;
+#ecology #theater h2 {
+  padding-block: 6px;
 }
-@media (max-width: 960px) and (min-width: 761px) {
-  #ecology > .heading {
-    display: grid;
-    grid-template-columns: auto auto 1fr auto;
-  }
-  #transport {
-    grid-area: 2 / 1 / 3 / 4;
-    justify-content: start;
-    margin: 0;
-  }
-  #eco-play {
-    margin: 0;
-  }
-  #policies {
-    grid-area: 2 / 4;
-  }
-}
-@media (max-height: 800px) and (min-width: 1201px) {
-  #ecology .heading {
-    margin: 16px 0;
-  }
+@media (min-width: 1201px) {
   #eco-grid {
-    grid-template-rows: 320px auto auto;
-    gap: 13px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr) minmax(0, 1.35fr);
+  }
+  #reel-slot #clip-field {
+    min-height: min(21vw, 310px);
+  }
+}
+@media (max-width: 1200px) {
+  #eco-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    grid-template-areas: 'share reel' 'payoff fitness' 'feed simplex' 'genes genes';
   }
   #ecology h2 {
-    min-height: 47px;
-    padding-block: 10px;
+    font-size: 16px;
+    padding-inline: 13px;
+    gap: 7px;
   }
-  #payoff,
-  #ranking,
-  #news {
-    min-height: 284px;
+  #legend {
+    gap: 6px;
+    margin-inline: 12px;
+  }
+  #legend span {
+    gap: 4px;
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  #legend .badge {
+    width: 22px;
+  }
+  #shares {
+    min-height: 360px;
+  }
+  #reel-slot #clip-field {
+    min-height: 24vw;
+  }
+  #ecology .sky {
+    right: -6%;
+  }
+}
+@media (max-width: 980px) {
+  #legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #ecology .sky {
+    right: -10%;
+  }
+  #reel h2 > svg {
+    display: none;
+  }
+  #reel-name {
+    margin-left: 0;
+  }
+  #policies button {
+    padding-inline: 12px;
   }
   #matrix {
-    grid-auto-rows: minmax(22px, 1fr);
-  }
-  #ecology footer {
-    padding-block: 7px 11px;
-  }
-}
-#moments button {
-  height: 17px;
-  width: 26px;
-  padding: 0;
-  color: var(--event);
-  vertical-align: middle;
-}
-#moments button svg {
-  width: 11px;
-  height: 11px;
-}
-
-@media (max-width: 1200px), (any-pointer: coarse) {
-  #ecology dialog select {
-    font-size: 16px;
-  }
-  #ecology #reel h2 {
-    padding: 4px 6px 4px 12px;
     gap: 3px;
+    padding-inline: 9px;
   }
-  #reel h2 .square, #clip-toggle {
-    width: 44px;
-    height: 44px;
+  #clip-head {
+    font-size: 15px;
   }
-  #reel h2 button svg, #clip-toggle svg, #moments button svg {
-    width: 18px;
-    height: 18px;
+  .masthead::before {
+    background: linear-gradient(100deg, #160a37 8%, #270c59df 33%, transparent 60%);
   }
-  #clip-gen {
-    white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #ecology {
+    margin-top: 8px;
   }
-  #theater input {
-    margin-block: 4px 8px;
+  #eco-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  #news {
+    min-height: 335px;
+  }
+  #shares {
+    min-height: 0;
+  }
+  #legend {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #reel-slot #clip-field {
+    min-height: 0;
+    flex: none;
+    aspect-ratio: 1002/602;
   }
   #plot {
-    min-height: 148px;
+    height: clamp(148px, 36vw, 205px);
+    flex: none;
+    min-height: 0;
   }
-  .gridline span, .xlabel {
+  #ecology .sky {
+    right: -94px;
+  }
+  .masthead {
+    padding: 13px 15px;
+    gap: 9px;
+    min-height: 140px;
+  }
+  .masthead::before {
+    background: linear-gradient(100deg, #180938 4%, #270c59c9 32%, transparent 67%);
+  }
+  #ecology h1 {
+    font-size: clamp(29px, 5.9vw, 38px);
+  }
+  #headline {
     font-size: 12px;
+    text-shadow: 0 1px 4px black;
   }
-  #matrix {
-    grid-template-columns: 84px repeat(var(--n), minmax(44px, 1fr));
-    grid-auto-rows: minmax(44px, 1fr);
-    padding: 8px 9px 4px;
-    gap: 3px;
-    overflow-x: auto;
-    flex-basis: auto;
-    scrollbar-width: thin;
+  .deck {
+    padding: 8px;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
   }
-  #matrix > div, #matrix > small {
-    position: sticky;
-    left: 0;
-    background: var(--panel);
-    z-index: 1;
-    box-shadow: -10px 0 var(--panel);
+  #transport,
+  #policies {
+    gap: 4px;
   }
-  #matrix > div span {
-    display: none;
-  }
-  #matrix button {
+  #policies button {
+    padding-inline: 8px;
     font-size: 13px;
   }
-  #matrix span {
-    font-size: 12px;
-  }
-}
-@media (max-width: 1000px) {
-  header .wrap {
-    gap: 10px;
-  }
-  nav button {
-    padding-inline: clamp(2px, 1.2vw - 4px, 6px);
-  }
-}
-@media (max-width: 565px) {
   #eco-seed {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    padding-inline: 8px;
   }
   #ecology #pace {
-    padding-inline: 5px;
+    padding-inline: 4px;
   }
-  #ecology #reel h2 > svg {
-    display: none;
+  #matrix > div {
+    font-size: 11px;
+  }
+  #matrix {
+    gap: 1px;
+    padding-inline: 4px;
+    grid-template-columns: 55px repeat(var(--n), minmax(44px, 1fr));
+  }
+  #ecology small {
+    font-size: 11px;
+  }
+  #ecology h2 {
+    min-height: 48px;
+  }
+  #moments {
+    top: 48px;
+  }
+}
+@media (max-width: 600px) {
+  #transport,
+  #policies {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #transport #eco-seed {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    flex: 1;
+  }
+  #policies {
+    gap: 6px;
+  }
+  #policies button {
+    flex: 1;
+  }
+  #ecology .sky {
+    height: calc(100% - 32px);
+    right: -74px;
+    mask-image: linear-gradient(90deg, transparent 20%, black 52%);
+  }
+  .masthead {
+    min-height: 144px;
+    gap: 6px;
+    padding: 10px 12px 42px;
+  }
+  #ecology h1 {
+    width: 50%;
+    font-size: clamp(26px, 7.3vw, 34px);
+    line-height: 0.98;
+  }
+  #gen {
+    font-size: 11px;
+    gap: 4px;
+    text-shadow: 0 1px 3px #11042f;
+  }
+  #gen span {
+    color: white;
+  }
+  .on-air {
+    gap: 6px;
+    width: max-content;
+    background: #1b0c3ad9;
+    border-radius: 4px;
+    padding-right: 6px;
+  }
+  #live {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  #headline {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    min-height: 34px;
+    gap: 6px;
+    background: #180d35;
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  #headline strong {
+    font-size: 9px;
+    padding: 4px 6px;
+    white-space: nowrap;
+  }
+  #legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+    margin: 5px 9px 10px;
+  }
+  #legend span {
+    padding: 2px 6px;
+  }
+  #legend .badge {
+    width: 26px;
+  }
+  #plot {
+    margin: 15px 19px 31px 46px;
+  }
+  #ecology #reel h2 {
+    padding: 4px 4px 4px 10px;
+    font-size: 14px;
+    gap: 1px;
+  }
+  #clip-gen {
+    padding: 4px;
+  }
+  #ecology #theater h2 {
+    font-size: 14px;
   }
   #theater #lower {
     padding: 12px;
   }
-  #ecology #reel h2 {
+  #ecology h2 {
     font-size: 15px;
-  }
-  #ecology #clip-gen {
-    padding-inline: 4px;
-  }
-  #matrix {
-    padding-inline: 6px;
-    gap: 2px;
+    padding-inline: 11px;
+    gap: 6px;
   }
 }
-
-/* Leave the physical gap between the two columns on dual-screen devices. */
 @media (horizontal-viewport-segments: 2) and (min-width: 761px) and (max-width: 1200px) {
-  .stage, .columns, .guides, #eco-grid {
+  .stage,
+  .columns,
+  .guides,
+  #eco-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: calc(12px + env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
   }

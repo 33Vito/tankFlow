@@ -6,6 +6,21 @@ That is the question a season should leave on screen. A single fight has a short
 
 The useful unit of evidence is a generation. Each matrix row describes performance against several opponents. Weighting those scores by the current population explains why an unchanged program can thrive one round and decline the next. A replay gives the viewer a concrete encounter to inspect. The matrix puts that encounter back in context.
 
+## The evolution league
+
+A cyan Dart may lose a straight fight and still grow when the population shifts. The broadcast now follows six physical lineages. Each has its own hitbox and handling. The matrix compares the fraction of armour left. Mutants can combine one lineage's hull with another's ammo.
+
+| Species | Colour | Hull | Radius | Speed | Turn | HP | Ammo |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| Vector | Cyan | Dart | 15 | 1.52 | .079 | 5 | Rail pierces each target once |
+| Rebound | Gold | Fortress | 24 | .94 | .052 | 9 | Ricochet deals double damage after a bounce |
+| Viper | Hot pink | Skimmer | 13 | 1.85 | .093 | 4 | Mines arm after 36 ticks and explode near rivals |
+| Orbit | Violet | Twin fin | 17 | 1.65 | .071 | 6 | Slow missiles steer toward the nearest rival |
+| Riot | Lime | Bruiser | 22 | 1.32 | .060 | 8 | Five short-range pellets share a single ammo slot |
+| Helix | Orange | Diamond | 19 | 1.13 | .065 | 7 | Beam telegraphs its direction for 32 ticks |
+
+Watch a finish in slow motion, then try to explain the next change in share. Keep that test grounded in the seeded ecology duels. The separate Arena lets spectators explore how a closing ring, control of the centre or a timed meteor shower changes a match without disturbing their season.
+
 ## Who would use it?
 
 | Audience | Experience to try | Evidence of value |

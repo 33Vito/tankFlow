@@ -1,5 +1,7 @@
 import { builtins, registry } from '../brains/registry.ts'
-import { icon } from './icons.ts'
+import { formats, maps, drops } from '../engine/arena.ts'
+import { ammoNames, bodyFor } from '../engine/traits.ts'
+import { icon, badge } from './icons.ts'
 
 export const modes = ['ecology', 'arena', 'tournament', 'replay', 'lab', 'learn']
 export const speeds = [0.5, 1, 2, 4, 8]
@@ -9,6 +11,10 @@ export const button = (id: string, symbol: string, title: string) =>
   `<button id="${id}" class="square" aria-label="${title}" title="${title}">${icon(symbol)}</button>`
 
 export function layout() {
+  const options = (obj: Record<string, string>) =>
+    Object.entries(obj)
+      .map(([k, v]) => `<option value="${k}">${v}</option>`)
+      .join('')
   const logo = $<HTMLLinkElement>('link[rel="icon"]').href
   $('#app').innerHTML = `
   <header><div class="wrap">
@@ -27,10 +33,19 @@ export function layout() {
           <button id="setup">${icon('setup')}Match setup</button>
         </div>
       </div>
+      <div class="arena-deck">
+        <label>Mode<select id="format">${options(formats)}</select></label>
+        <label>Map<select id="map">${options(maps)}</select></label>
+        <div id="drops">${Object.entries(drops)
+          .map(([k, v]) => `<button data-drop="${k}">${icon('bolt')}${v}</button>`)
+          .join('')}</div>
+      </div>
+      <div id="objective"></div>
       <div class="stage">
         <div class="screen panel">
           <div class="field">
             <canvas data-testid="arena" aria-label="Live tank arena"></canvas>
+            <div id="drop-call" hidden></div>
             <div id="banner" hidden><div>${icon('tournament')}<small>MATCH COMPLETE</small>
               <strong></strong><button class="primary" id="again"></button></div></div>
           </div>
@@ -62,19 +77,21 @@ export function layout() {
         <p>Write the body of <code>think(o, memory, helpers)</code>. Each decision lasts six ticks, or 100 ms of match time.</p>
         <p><code>o</code> contains self, enemies, maze, bullets, seed and tick. Save state on <code>memory</code> between decisions.</p>
         <p>Return throttle and turn from −1 to 1, a boolean fire command and a thought. Thought data is retained for compatibility and stays off the field.</p>
-        <p>Enter ecosystem starts a fresh population with your code. Load & fight enters My Brain against your selected rivals, up to four. Use Match setup to change the lineup.</p>
+        <p>Enter ecosystem starts a fresh population with your code. Load & fight enters My Brain against your selected rivals, up to six. My Brain gets a Dart with 6 HP and piercing rail ammo. Use Match setup to change the lineup.</p>
         <p class="warning">Only run code you trust. JavaScript runs locally with network and origin access. If workers are unavailable it runs on the page, where an infinite loop can freeze the app. Code stays out of shared links.</p>
       </article></div>
     </section>
     <section id="learn" hidden><div class="heading"><h1>Strategy Ecology</h1><button id="back" class="primary">Watch ecosystem ${icon('arrow')}</button></div>
-      <p>Every generation, short duels measure how each strategy fares against the others. Matrix cells show mean score from remaining health. Fitness weights each score by the opponent’s share. A species above the 50% mean grows before mutation. Every seven generations a mutant can enter.</p>
+      <p>Every generation, short duels measure how each strategy fares against the others. Matrix cells show mean score from the fraction of armour remaining. Fitness weights each score by the opponent’s share. A species above the 50% mean grows before mutation. Every seven generations a mutant can enter.</p>
       <p>Try a shock, then predict which species will gain the most percentage points. A low Brier score rewards accurate confidence. Click a matrix cell to see a duel behind the numbers.</p>
-      <p>In Arena, five health segments per tank. Three shots in flight per tank. A reflected shot can hit its owner. Last survivor wins, or the match ends in a draw at 90 seconds.</p>
+      <p>Brawl rewards the last survivor. In King of the hill, hold the centre for ten seconds. Battle royale closes a damaging ring around the survivors. After 90 seconds, tied matches end in a draw. Arena events arrive every eight seconds after the first at four seconds. Drop an extra event to intervene.</p>
+      <p>Mint arrows boost speed and reload, orange pools burn while lit, and paired purple gates teleport tanks. A shield absorbs three seconds of damage. Meteor circles warn of incoming strikes. Each species has three active volleys in Arena. Rebound can hit itself.</p>
       <p>X-ray shows nearby danger from tanks and shots. Every tenth of a second the brains see the same world and choose their next move.</p>
       <div class="guides">${builtins
         .map(
           (b) => `<article class="panel" style="--team:${b.color}">
-        <h2>${icon(b.id)} ${b.name}</h2><b>${b.algorithm}</b><p>${b.description}</p></article>`,
+        <h2>${badge(b.id)} ${b.name}</h2>
+        <div class="kit">${bodyFor(b.id).hull} · ${bodyFor(b.id).maxHp} HP · ${ammoNames[bodyFor(b.id).weapon]}</div><b>${b.algorithm}</b><p>${b.description}</p></article>`,
         )
         .join('')}</div>
     </section>
@@ -82,8 +99,8 @@ export function layout() {
   <dialog><form id="config">
     <div class="heading"><h2>Match setup</h2><button type="button" id="close" aria-label="Close">${icon('close')}</button></div>
     <label>Seed<input type="number" min="0" max="4294967295" required></label>
-    <p>Choose 2–5 brains</p>
-    ${registry.map((b) => `<label style="--team:${b.color}"><input type="checkbox" value="${b.id}">${icon(b.id)}${b.name}<small>${b.algorithm}</small></label>`).join('')}
+    <p>Choose 2–7 brains</p>
+    ${registry.map((b) => `<label style="--team:${b.color}"><input type="checkbox" value="${b.id}">${badge(b.id)}${b.name}<small>${b.algorithm}</small></label>`).join('')}
     <button class="primary">Start match ${icon('arrow')}</button>
   </form></dialog>
   <div id="toast" role="status" hidden></div>`

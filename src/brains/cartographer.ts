@@ -4,11 +4,11 @@ import { hunt, steer } from './helpers.ts'
 
 export const cartographer: Brain = {
   id: 'cartographer',
-  name: 'Cartographer',
-  color: '#36e6ff',
+  name: 'Vector',
+  color: '#18eaff',
   algorithm: 'A* pathfinding',
   description:
-    'Cartographer connects grid cells on a shortest path to the nearest rival. A* prioritizes distance travelled plus an estimate of distance left. Fast in corridors, predictable at corners.',
+    'Vector connects grid cells on a shortest path to the nearest rival. A* prioritizes distance travelled plus an estimate of distance left. Fast in corridors, predictable at corners.',
   think(o) {
     const { enemy, path, visible, aim } = hunt(o)
     return steer(

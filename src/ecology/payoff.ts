@@ -15,6 +15,7 @@ export interface Duel {
   ticks: number
   score: number
   upset: number
+  knockout: boolean
   bank: boolean
   hits: number
   headline: string
@@ -28,7 +29,14 @@ export function recording(d: Duel): Recording {
   })
   frames.length = d.ticks
   const [a, b] = d.pair
-  return { seed: d.seed, rules: d.rules, ids: [a.id, a.id === b.id ? b.id + '-mirror' : b.id], frames }
+  return {
+    seed: d.seed,
+    rules: d.rules,
+    bodies: [a.body, b.body],
+    arena: { format: 'brawl', map: 'circuit', drops: [] },
+    ids: [a.id, a.id === b.id ? b.id + '-mirror' : b.id],
+    frames,
+  }
 }
 
 function duel(a: Species, b: Species, brains: Brain[], seed: number, rules: Rules): Duel {
@@ -41,7 +49,7 @@ function duel(a: Species, b: Species, brains: Brain[], seed: number, rules: Rule
     if ((state.tick - 1) % THINK === 0) actions.push(match.decisions.map((d) => d.action))
   }
   const { winner, tanks, tick, impacts } = state
-  const score = 0.5 + (tanks[0].hp - tanks[1].hp) / 4
+  const score = 0.5 + (tanks[0].hp / tanks[0].maxHp - tanks[1].hp / tanks[1].maxHp) / 2
   const [first, second] = score >= 0.5 ? [a, b] : [b, a]
   const upset = winner ? Math.max(0, second.share - first.share) : 0
   const bank = impacts.some((i) => i.killed && i.bounces && i.owner === winner)
@@ -62,6 +70,7 @@ function duel(a: Species, b: Species, brains: Brain[], seed: number, rules: Rule
     actions,
     score,
     ticks: tick,
+    knockout: !!winner,
     bank,
     upset,
     hits: impacts.length,
@@ -72,7 +81,8 @@ function duel(a: Species, b: Species, brains: Brain[], seed: number, rules: Rule
 export function highlight(duels: Duel[]) {
   const rank = (d: Duel) =>
     d.upset * 10 +
-    Number(d.bank) * 2 +
+    Number(d.knockout) * 2 +
+    Number(d.bank) +
     Math.abs(d.score - 0.5) +
     d.hits * 0.05 +
     d.ticks / 100000 +

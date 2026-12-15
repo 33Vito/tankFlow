@@ -1,5 +1,6 @@
 import type { Duel } from '../ecology/payoff.ts'
 import { recording } from '../ecology/payoff.ts'
+import { ammoNames } from '../engine/traits.ts'
 import { HZ } from '../engine/physics.ts'
 import { Replay } from '../engine/replay.ts'
 import { Broadcast } from '../render/draw.ts'
@@ -14,10 +15,10 @@ export const reelMarkup = `
       ${button('enlarge', 'expand', 'Expand highlight')}${button('shrink', 'close', 'Close replay')}
     </h2>
     <div id="clip-field"><canvas data-testid="highlight" aria-label="Duel replay"></canvas>
-      <button id="clip-toggle" aria-label="Pause highlight">${icon('pause')}</button>
+      <div id="slow" hidden>Slow motion</div>
       <div id="clip-line"></div>
     </div>
-    <div id="lower"><b id="clip-head">Scouting the opening duels…</b><span id="clip-why"></span></div>
+    <div id="lower"><button id="clip-toggle" aria-label="Pause highlight">${icon('pause')}</button><b id="clip-head">Scouting the opening duels…</b><span id="clip-why"></span></div>
     <div id="cell-summary" hidden></div>
     <input type="range" aria-label="Highlight timeline" min="0" value="0" id="scrub">
   </div>`
@@ -31,6 +32,7 @@ export function reel() {
     replay: Replay | undefined,
     index = 0,
     elapsed = 0,
+    knockout = false,
     running = true
   function toggle(play: boolean) {
     running = play
@@ -40,6 +42,7 @@ export function reel() {
   function select(i: number, game?: Duel) {
     const d = game ?? archive[i]
     if (!d) return
+    knockout = d.knockout
     index = i
     const [a, b] = d.pair
     const other = a.id === b.id ? { name: b.name + ' II', color: '#e0e8ff' } : b
@@ -58,8 +61,9 @@ export function reel() {
           ? 'Decisive bank shot'
           : d.score === 0.5
             ? 'Level on health'
-            : 'Health margin · ' + Math.round(Math.abs(d.score - 0.5) * 4) + ' HP'
-    $('#clip-why').textContent = reason + '  ·  ' + (d.ticks / HZ).toFixed(1) + ' s'
+            : 'Armour gap · ' + Math.round(Math.abs(d.score - 0.5) * 200) + ' pp'
+    $('#clip-why').textContent = reason + ' · ' + (d.ticks / HZ).toFixed(1) + ' s'
+    $('#clip-head').title = d.pair.map((s) => s.name + ' · ' + ammoNames[s.body.weapon]).join(' vs ')
     $('#lower').style.setProperty('--team', (d.score >= 0.5 ? a : other).color)
     $<HTMLButtonElement>('#earlier').disabled = i === 0
     $<HTMLButtonElement>('#later').disabled = i === archive.length - 1
@@ -107,7 +111,7 @@ export function reel() {
     },
     add(d: Duel) {
       archive.push(d)
-      if (!dialog.open && (!replay || index < 2 || replay.state.done)) select(archive.length - 1)
+      if (!dialog.open && (!replay || index < 2)) select(archive.length - 1)
       $<HTMLButtonElement>('#later').disabled = index === archive.length - 1
     },
     open(game: Duel, i: number, summary?: string) {
@@ -124,7 +128,13 @@ export function reel() {
     draw(dt: number) {
       if (!replay) return
       const length = replay.log.frames.length
-      if (running) elapsed += dt * HZ * (dialog.open ? 1 : 2)
+      const slow =
+        knockout &&
+        elapsed > length - 34 &&
+        elapsed < length &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      $('#slow').hidden = !slow
+      if (running) elapsed += dt * HZ * (slow ? 0.38 : dialog.open ? 1 : 2)
       if (elapsed > length + 30) {
         if (!dialog.open && index < archive.length - 1) select(archive.length - 1)
         else elapsed = 0

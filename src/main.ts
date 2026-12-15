@@ -3,6 +3,7 @@ import { ecology } from './ui/ecology.ts'
 import { brain, builtins } from './brains/registry.ts'
 import { Match } from './engine/match.ts'
 import type { Recording } from './engine/match.ts'
+import { formats, maps, drops, type Arena, type Drop } from './engine/arena.ts'
 import { HZ, THINK } from './engine/physics.ts'
 import { Replay } from './engine/replay.ts'
 import { Broadcast } from './render/draw.ts'
@@ -24,7 +25,19 @@ const selection = [
   ),
 ]
 const seed = Number(params.get('seed') ?? 1042) >>> 0
-let match = new Match(seed, (selection.length >= 2 ? selection : defaultIds).slice(0, 5).map(brain))
+const format = $<HTMLSelectElement>('#format')
+const map = $<HTMLSelectElement>('#map')
+const arena: Arena = {
+  format: (Object.keys(formats).find((x) => x === params.get('format')) as Arena['format']) ?? 'brawl',
+  map: (Object.keys(maps).find((x) => x === params.get('map')) as Arena['map']) ?? 'circuit',
+  drops: (params.get('drops') ?? '').split(',').flatMap((str) => {
+    const [kind, tick] = str.split('@')
+    return Object.hasOwn(drops, kind) && Number.isInteger(+tick) && +tick > 0 && +tick <= 5400
+      ? [{ kind: kind as Drop['kind'], tick: +tick }]
+      : []
+  }),
+}
+let match = new Match(seed, (selection.length >= 2 ? selection : defaultIds).map(brain), undefined, arena)
 let replay: Replay | undefined
 let speed = speeds.find((s) => s === Number(params.get('speed'))) ?? 1
 let mind = params.get('mind') === '1',
@@ -75,10 +88,12 @@ function toast(message: string) {
 
 function sync() {
   const { log } = current()
+  const config = log.arena
+  const events = config.drops.map((d) => d.kind + '@' + d.tick).join(',')
   const hash =
     mode === 'ecology'
       ? eco.url()
-      : `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}`
+      : `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}&format=${config.format}&map=${config.map}&drops=${events}`
   history.replaceState(null, '', '#' + hash)
   for (const el of document.querySelectorAll<HTMLElement>('[data-mode]')) {
     el.classList.toggle('active', el.dataset.mode === mode)
@@ -89,6 +104,16 @@ function sync() {
   $('#mind').setAttribute('aria-pressed', String(mind))
   $('#follow').setAttribute('aria-pressed', String(follow))
   $('.seed b').textContent = '#' + log.seed
+  format.value = config.format
+  map.value = config.map
+  format.disabled = map.disabled = $('#drops').hidden = mode === 'replay'
+  $('#objective').textContent = {
+    brawl: 'Last survivor wins · Drop a power-up on a random survivor or call a meteor shower.',
+    crown: 'Hold the gold zone for 10 seconds or eliminate all rivals.',
+    collapse: 'Stay inside the shrinking ring · Last survivor wins.',
+  }[config.format]
+  if (mode === 'replay')
+    $('#objective').textContent = 'Recorded match · ' + formats[config.format] + ' / ' + maps[config.map]
   $('#shuffle').hidden = mode === 'replay'
   $('#setup').hidden = mode === 'replay'
   $('.timeline').hidden = mode !== 'replay'
@@ -121,7 +146,7 @@ function showFrame() {
 function changeMode(next: string) {
   if (next === 'replay' && !replay) {
     if (!match.log.frames.length && !match.log.ids.includes('custom')) {
-      const full = new Match(match.log.seed, match.log.ids.map(brain))
+      const full = new Match(match.log.seed, match.log.ids.map(brain), undefined, match.log.arena)
       while (!full.state.done) full.step()
       replay = new Replay(full.log)
     } else replay = new Replay(match.log)
@@ -143,7 +168,12 @@ function watch(log: Recording) {
   changeMode('replay')
 }
 
-async function start(newSeed: number, ids = match.log.ids, code = source) {
+async function start(
+  newSeed: number,
+  ids = match.log.ids,
+  code = source,
+  config: Arena = { ...match.log.arena, drops: [] },
+) {
   let next: LabRunner | undefined
   if (ids.includes('custom')) {
     next = new LabRunner()
@@ -158,7 +188,7 @@ async function start(newSeed: number, ids = match.log.ids, code = source) {
   }
   runner?.stop()
   runner = next
-  match = new Match(newSeed, ids.map(brain))
+  match = new Match(newSeed, ids.map(brain), undefined, config)
   replay = undefined
   playing = resume = true
   changeMode('arena')
@@ -174,7 +204,7 @@ function toggle() {
 }
 function restart() {
   if (mode === 'replay') watch(current().log)
-  else void start(match.state.seed)
+  else void start(match.state.seed, match.log.ids, source, match.log.arena)
 }
 function seek(tick: number) {
   playing = false
@@ -192,6 +222,20 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-speed]'))
     speed = Number(el.dataset.speed)
     sync()
   }
+format.onchange = map.onchange = () =>
+  void start(match.state.seed, match.log.ids, source, {
+    format: format.value as Arena['format'],
+    map: map.value as Arena['map'],
+    drops: [],
+  })
+for (const el of document.querySelectorAll<HTMLButtonElement>('[data-drop]')) {
+  el.onclick = () => {
+    if (match.state.done) return toast('Start the next match first')
+    match.log.arena.drops.push({ kind: el.dataset.drop as Drop['kind'], tick: match.state.tick + 1 })
+    if (!playing) toast('Event queued for the next tick')
+    sync()
+  }
+}
 $('#play').onclick = toggle
 $('#restart').onclick = restart
 $('#shuffle').onclick = () => void start(crypto.getRandomValues(new Uint32Array(1))[0])
@@ -253,7 +297,7 @@ const input = $<HTMLInputElement>('#config [type=number]')
 const selected = () => checks.filter((el) => el.checked).map((el) => el.value)
 function validate() {
   const count = selected().length
-  $<HTMLButtonElement>('#config .primary').disabled = count < 2 || count > 5
+  $<HTMLButtonElement>('#config .primary').disabled = count < 2 || count > 7
 }
 $('#setup').onclick = () => {
   input.value = String(match.state.seed)
@@ -300,7 +344,7 @@ $('#fight').onclick = () => {
   $('#error').textContent = ''
   void start(
     match.state.seed,
-    ['custom', ...match.log.ids.filter((id) => id !== 'custom').slice(0, 4)],
+    ['custom', ...match.log.ids.filter((id) => id !== 'custom').slice(0, 6)],
     editor.value,
   )
 }
@@ -323,6 +367,7 @@ window.addEventListener('keydown', (e) => {
     e.metaKey ||
     e.altKey ||
     e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLSelectElement ||
     e.repeat
   )
     return

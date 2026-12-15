@@ -1,3 +1,4 @@
+import { bodies, bodyFor, reload, type Body } from '../engine/traits.ts'
 import type { Brain } from '../brains/api.ts'
 import { predictedHit, trace } from '../brains/helpers.ts'
 import { distance } from '../engine/geometry.ts'
@@ -15,11 +16,13 @@ export interface Species {
   color: string
   share: number
   born: number
+  body: Body
   genome: Genome
 }
 
 export function founders(brains: Brain[]): Species[] {
-  return brains.map(({ id, name, color }) => ({
+  return brains.map(({ id, name, color, body }) => ({
+    body: body ?? bodyFor(id),
     id,
     base: id,
     name,
@@ -50,11 +53,42 @@ export function introduce(pop: Species[], generation: number, rand: () => number
   genome.ricochet = Math.floor(rand() * 4)
   genome.caution = Math.round(50 + rand() * 120)
   genome.discipline = Math.round(rand() * 8)
-  const colors = ['#ff884d', '#53ecb6', '#f2df62', '#f680ff', '#88aeff', '#edb48c', '#82e6ee']
-  const color = colors.find((c) => pop.every((s) => s.color !== c)) ?? '#ffffff'
+  const donors = Object.values(bodies).filter((b) => b.weapon !== parent.body.weapon)
+  const donor = donors[Math.floor(rand() * donors.length)]
+  const blend = (key: 'speed' | 'turn' | 'radius' | 'maxHp', lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, (parent.body[key] * 0.6 + donor[key] * 0.4) * (1 + drift() * 0.45)))
+  const body: Body = {
+    hull: parent.body.hull,
+    weapon: donor.weapon,
+    speed: blend('speed', 0.85, 2),
+    turn: blend('turn', 0.045, 0.1),
+    radius: Math.round(blend('radius', 12, 25)),
+    maxHp: Math.round(blend('maxHp', 4, 10)),
+  }
+  // Siblings may draw the same tint. Rotate through the palette without consuming
+  // extra simulation randomness or reusing a living species' colour.
+  const tints = ['#ff61ce', '#ffc294', '#72ffff', '#a3ffcb', '#ad69ff', '#fff982', '#4488ff', '#ff6170']
+  const first = Math.floor(rand() * tints.length)
+  const swatches = tints.map((_, idx) => {
+    const tint = tints[(first + idx) % tints.length]
+    return (
+      '#' +
+      [1, 3, 5]
+        .map((i) => {
+          const inherited = parseInt(parent.color.slice(i, i + 2), 16)
+          const variant = parseInt(tint.slice(i, i + 2), 16)
+          return Math.round(inherited * 0.35 + variant * 0.65)
+            .toString(16)
+            .padStart(2, '0')
+        })
+        .join('')
+    )
+  })
+  const color = swatches.find((c) => pop.every((s) => s.color !== c))!
   const mutant = {
     ...parent,
     genome,
+    body,
     id,
     name: parent.name.replace(/ [a-z]-\d+$/, '') + ' ' + id,
     color,
@@ -69,6 +103,7 @@ export function individual(s: Species, base: Brain, mirror = false): Brain {
   const g = s.genome
   return {
     ...base,
+    body: s.body,
     id: s.id + (mirror ? '-mirror' : ''),
     think(o, memory) {
       const decision = base.think(o, memory)
@@ -80,7 +115,8 @@ export function individual(s: Species, base: Brain, mirror = false): Brain {
         const hit = predictedHit(o, trace(o, o.self.heading, g.ricochet))
         action.fire = !!hit?.bounces && hit.target !== o.self
       }
-      if (o.tick - Number(memory.lastFire ?? -Infinity) < 108 + g.discipline * 6) action.fire = false
+      if (o.tick - Number(memory.lastFire ?? -Infinity) < reload[s.body.weapon] + g.discipline * 6)
+        action.fire = false
       if (action.fire && !o.self.cooldown && o.self.ammo) memory.lastFire = o.tick
       return { ...decision, action }
     },

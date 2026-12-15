@@ -9,7 +9,7 @@ export class Replay {
   private checkpoints = new Map<number, State>()
   constructor(log: Recording) {
     this.log = log
-    this.state = initial(log.seed, log.ids, log.rules)
+    this.state = initial(log.seed, log.ids, log.rules, log.bodies, log.arena)
     this.checkpoints.set(0, structuredClone(this.state))
   }
   get decisions() {

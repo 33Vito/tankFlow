@@ -2,15 +2,15 @@ import { bearing, distance, raycast } from '../engine/geometry.ts'
 import { cell, center } from '../engine/maze.ts'
 import { SPEED } from '../engine/physics.ts'
 import type { Brain } from './api.ts'
-import { closest, steer } from './helpers.ts'
+import { closest, hunt, steer } from './helpers.ts'
 
 export const coward: Brain = {
   id: 'coward',
-  name: 'Coward',
-  color: '#ff638c',
+  name: 'Viper',
+  color: '#ff3889',
   algorithm: 'Potential field',
   description:
-    'Coward estimates danger from nearby opponents and projected bullet paths. Coward moves down the danger gradient and reverses to keep rivals in view. Local minima can trap it.',
+    'Viper estimates danger from nearby opponents and projected bullet paths. Viper moves down the danger gradient and reverses to keep rivals in view. Local minima can trap it.',
   think(o) {
     const here = cell(o.self)
     const cells = o.maze.links.map((_, id) => {
@@ -31,12 +31,17 @@ export const coward: Brain = {
     }
     const safest = o.maze.links[here].reduce((a, b) => (cells[a].value < cells[b].value ? a : b))
     const threat = closest(o)
+    const gap = distance(o.self, threat)
+    if (gap > 200) {
+      const { aim } = hunt(o)
+      return steer(o, aim, 1, 'Seeding the lane', [], gap <= 235)
+    }
     const escape = bearing(o.self, center(safest))
     const kite = Math.cos(escape - bearing(o.self, threat)) < -0.6
     const danger = cells.filter((c) => distance(center(c.id), o.self) < 205)
     return steer(
       o,
-      kite ? escape + Math.PI : escape,
+      kite ? bearing(o.self, threat) : escape,
       kite ? -1 : 1,
       cells[here].value > 1.2
         ? 'Dodging incoming fire'
@@ -47,6 +52,7 @@ export const coward: Brain = {
         { type: 'heat', cells: danger },
         { type: 'path', points: [o.self, center(safest)] },
       ],
+      true,
     )
   },
 }

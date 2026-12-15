@@ -2,7 +2,7 @@ import { bearing, clamp, distance, nearest, raycast } from '../engine/geometry.t
 import type { Point } from '../engine/geometry.ts'
 import { cell, center, COLS } from '../engine/maze.ts'
 import type { Maze } from '../engine/maze.ts'
-import { LIFE, RADIUS, SPEED, THINK, TURN } from '../engine/physics.ts'
+import { LIFE, SPEED, THINK } from '../engine/physics.ts'
 import type { Decision, Observation, Overlay, Tank } from './api.ts'
 
 export function pathfind(maze: Maze, start: Point, goal: Point) {
@@ -48,7 +48,7 @@ export function predictedHit(o: Observation, points: Point[]) {
     let target: Tank | undefined
     for (const t of [o.self, ...o.enemies]) {
       if (i === 1 && t === o.self) continue
-      if (distance(t, nearest(t, a, b)) <= RADIUS + 1 && (!target || distance(a, t) < distance(a, target)))
+      if (distance(t, nearest(t, a, b)) <= t.radius + 1 && (!target || distance(a, t) < distance(a, target)))
         target = t
     }
     if (target) return { target, bounces: i - 1 }
@@ -64,13 +64,22 @@ export function steer(
   fire?: boolean,
 ): Decision {
   const delta = aim - o.self.heading
-  const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) / (THINK * TURN))
-  const hit = fire === undefined ? predictedHit(o, trace(o)) : undefined
+  const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) / (THINK * o.self.turn))
+  const hit = fire === undefined ? predictedHit(o, trace(o, o.self.heading, 0)) : undefined
+  const weapon = o.self.weapon
+  const wide = weapon === 'mine' || weapon === 'seeker' || weapon === 'scatter'
+  const near =
+    wide &&
+    o.enemies.some(
+      (e) =>
+        distance(e, o.self) < (weapon === 'mine' ? 260 : 460) &&
+        Math.cos(bearing(o.self, e) - o.self.heading) > (weapon === 'seeker' ? 0.6 : 0.97),
+    )
   return {
     action: {
       throttle: throttle * Math.max(0.1, Math.cos(delta)),
       turn,
-      fire: fire ?? (!!hit && hit.target !== o.self),
+      fire: fire ?? (near || (!!hit && hit.target !== o.self)),
     },
     thought: { caption, overlays },
   }

@@ -3,6 +3,7 @@ import { tryWorker } from './worker.ts'
 import { brain, builtins } from '../brains/registry.ts'
 import { roundRobin, type Result } from '../engine/tournament.ts'
 import type { Recording } from '../engine/match.ts'
+import { maps } from '../engine/arena.ts'
 import { icon } from './icons.ts'
 
 const results: Result[] = []
@@ -14,7 +15,7 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
   section.innerHTML = `<div class="heading"><h1>Tournament</h1>
     <form><label>Seeds <input type="number" min="1" max="10" value="3" required></label>
     <button class="primary">${icon('play')} Run league</button></form></div>
-    <p>Round-robin duels · All ${builtins.length} brains · Starting seed <b id="start-seed">#${seed}</b></p>
+    <p>Round robin · Maps rotate each seed · All ${builtins.length} brains · Starting seed <b id="start-seed">#${seed}</b></p>
     <div class="columns"><article class="panel"><h2>${icon('tournament')} Standings <small id="progress"></small></h2>
     <table><thead><tr><th>Brain</th><th>Elo</th><th>Played</th><th>Wins</th><th>Draws</th><th>K/D</th></tr></thead><tbody></tbody></table>
     </article><article class="panel"><h2>${icon('replay')} Match replays</h2><div id="games"></div></article></div>`
@@ -35,7 +36,7 @@ export function tournament(getSeed: () => number, watch: (log: Recording) => voi
       results
         .map(
           ({ log, winner }, i) => `<button data-game="${i}">
-      <small>#${log.seed}</small><span>${log.ids.map((id) => brain(id).name).join(' vs ')}</span>
+      <small>#${log.seed}<br>${maps[log.arena.map]}</small><span>${log.ids.map((id) => brain(id).name).join(' vs ')}</span>
       <b style="color:${winner ? brain(winner).color : 'inherit'}">${winner ? brain(winner).name : 'Draw'}</b>${icon('play')}</button>`,
         )
         .join('') || '<p>Record a league to watch its matches here.</p>'

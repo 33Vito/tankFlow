@@ -1,16 +1,15 @@
 import { direction, distance, offset, resolveWalls } from '../engine/geometry.ts'
-import { MOVE, RADIUS } from '../engine/physics.ts'
 import { random } from '../engine/rng.ts'
 import type { Brain, Overlay } from './api.ts'
 import { hunt, predictedHit, steer, trace } from './helpers.ts'
 
 export const gambler: Brain = {
   id: 'gambler',
-  name: 'Gambler',
-  color: '#abf65f',
+  name: 'Riot',
+  color: '#9cff36',
   algorithm: 'Monte Carlo',
   description:
-    'Gambler scores short sampled futures for progress, clearance and firing opportunities. Sometimes discovers a shortcut, sometimes overlooks a long-term threat.',
+    'Riot scores short sampled futures for progress, clearance and firing opportunities. Sometimes discovers a shortcut, sometimes overlooks a long-term threat.',
   think(o) {
     const { aim, path, enemy, visible } = hunt(o)
     const rand = random(o.seed ^ (Math.floor(o.tick / 30) * 983))
@@ -25,8 +24,8 @@ export const gambler: Brain = {
         score = 0
       const points = [p]
       for (let k = 0; k < 10; k++) {
-        const next = offset(p, direction(angle + (rand() - 0.5) * 0.5), MOVE * 7)
-        resolveWalls(next, o.maze.walls, RADIUS + 4)
+        const next = offset(p, direction(angle + (rand() - 0.5) * 0.5), o.self.speed * 7)
+        resolveWalls(next, o.maze.walls, o.self.radius + 4)
         p = { ...p, ...next }
         points.push(p)
         score -= distance(goal, p) / 10

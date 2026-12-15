@@ -17,7 +17,7 @@ memory.turns = (memory.turns || 0) + 1
 return {
   action: {
     throttle: 0.7,
-    turn: angle / 0.378,
+    turn: angle / (6 * me.turn),
     fire: Math.abs(angle) < 0.12
   },
   thought: {

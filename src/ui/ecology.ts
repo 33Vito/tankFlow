@@ -9,14 +9,19 @@ import type { Duel } from '../ecology/payoff.ts'
 import { brier, founders, growth } from '../ecology/population.ts'
 import { area, feed, fitness, genomes, matrix, simplex, ticks } from './charts.ts'
 import { $, button } from './layout.ts'
+import { skyline } from './skyline.ts'
 import { icon } from './icons.ts'
 import { reel, reelMarkup } from './reel.ts'
 import './ecology.css'
 
 const markup = `
-  <div class="heading">
-    <h1>Strategy Ecology</h1><span id="live"></span>
-    <div id="gen">Gen <b data-testid="generation">0</b><span></span></div>
+  <div class="masthead">
+    ${skyline()}
+    <div class="on-air"><span id="live"></span><div id="gen">Gen <b data-testid="generation">0</b><span></span></div></div>
+    <h1>Strategy <em>Ecology</em></h1>
+    <div id="headline" aria-live="polite"></div>
+  </div>
+  <div class="deck">
     <div id="transport">
       <button id="eco-seed"></button>
       ${button('eco-reset', 'restart', 'Restart season with the same shocks')}
@@ -48,7 +53,7 @@ const markup = `
     </article>
     <article class="panel" id="news"><h2>${icon('feed')}Event feed<small id="event-total"></small></h2><div id="moments"></div></article>
     <article class="panel" id="gene-table"><h2>${icon('lab')}Species genomes<small>Current population</small></h2>
-      <div><table><thead><tr><th>Species</th><th>Share</th><th>Aggression</th><th>Ricochet</th><th>Caution</th><th>Discipline</th></tr></thead><tbody id="genes"></tbody></table></div>
+      <div><table><thead><tr><th>Species</th><th>Share</th><th>Hull</th><th>Ammo</th><th>HP</th><th>Radius</th><th>Speed</th><th>Turn</th><th>Aggression</th><th>Ricochet</th><th>Caution</th><th>Discipline</th></tr></thead><tbody id="genes"></tbody></table></div>
     </article>
     <article class="panel" id="simplex"><h2>${icon('simplex')}Simplex<small id="dominants"></small></h2><div id="triangle"></div></article>
   </div>
@@ -134,6 +139,35 @@ export function ecology(params: URLSearchParams, initialSeed: number, toast: (me
   }
   function display() {
     status()
+    const latest = events.at(-1)!
+    let bulletin =
+      events
+        .slice()
+        .reverse()
+        .find(
+          (e) => e.generation === latest.generation && ['invasion', 'extinction', 'shock'].includes(e.type),
+        ) ?? latest
+    if (generation() - latest.generation > 1) {
+      const leader = pop().reduce((a, b) => (a.share >= b.share ? a : b))
+      bulletin = {
+        generation: generation(),
+        type: 'dominance',
+        message: leader.name + ' leads with ' + (leader.share * 100).toFixed(1) + '% of the population',
+      }
+    }
+    const h = $('#headline')
+    if (h.dataset.event !== bulletin.message) {
+      h.dataset.event = bulletin.message
+      const tag =
+        bulletin.type === 'dominance'
+          ? bulletin.generation === latest.generation
+            ? 'Lead change'
+            : 'Leader'
+          : bulletin.type === 'start'
+            ? 'Kickoff'
+            : bulletin.type
+      h.innerHTML = '<strong>' + tag + '</strong><span>' + bulletin.message + '</span>'
+    }
     area(history, shocks)
     feed(events)
     simplex(history)
