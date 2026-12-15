@@ -467,7 +467,7 @@ small {
 .name i.empty {
   background: #303d50;
 }
-.thought {
+.algorithm {
   font-size: 13px;
   color: #b2bfd1;
   margin-top: 5px;
@@ -834,7 +834,7 @@ th:first-child {
   .name {
     font-size: 16px;
   }
-  .thought {
+  .algorithm {
     font-size: 12px;
   }
   .avatar {
@@ -984,7 +984,7 @@ th:first-child {
   .row {
     min-height: 67px;
   }
-  .thought {
+  .algorithm {
     font-size: 13px;
   }
   #games button {

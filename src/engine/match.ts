@@ -1,9 +1,10 @@
 import type { Brain, Decision, Observation } from '../brains/api.ts'
 import { idle } from '../brains/api.ts'
 import { advance, initial, THINK } from './physics.ts'
-import type { State } from './physics.ts'
+import type { State, Rules } from './physics.ts'
 
 export interface Recording {
+  rules?: Rules
   seed: number
   ids: string[]
   frames: Decision[][]
@@ -15,13 +16,13 @@ export class Match {
   decisions: Decision[]
   private brains: Brain[]
   private memory: Record<string, unknown>[]
-  constructor(seed: number, brains: Brain[]) {
+  constructor(seed: number, brains: Brain[], rules?: Rules) {
     const ids = brains.map((b) => b.id)
     this.brains = brains
-    this.state = initial(seed, ids)
+    this.state = initial(seed, ids, rules)
     this.memory = ids.map(() => ({}))
     this.decisions = ids.map(() => idle())
-    this.log = { seed, ids, frames: [] }
+    this.log = { seed, ids, rules, frames: [] }
     // The shared layout is constant. All dynamic observation data is copied.
     const { walls, links } = this.state.maze
     for (const w of walls) {
@@ -38,6 +39,7 @@ export class Match {
   observe(i: number): Observation {
     const { tanks, bullets, seed, tick, maze } = this.state
     return {
+      duel: !!this.state.rules,
       seed,
       tick,
       maze,

@@ -10,7 +10,7 @@ export const gambler: Brain = {
   color: '#abf65f',
   algorithm: 'Monte Carlo',
   description:
-    'Green branches are short sampled futures scored for progress, clearance and firing opportunities. The bright branch wins. Sometimes discovers a shortcut, sometimes overlooks a long-term threat.',
+    'Gambler scores short sampled futures for progress, clearance and firing opportunities. Sometimes discovers a shortcut, sometimes overlooks a long-term threat.',
   think(o) {
     const { aim, path, enemy, visible } = hunt(o)
     const rand = random(o.seed ^ (Math.floor(o.tick / 30) * 983))
@@ -19,7 +19,7 @@ export const gambler: Brain = {
     let best = -Infinity,
       choice = aim,
       winner = 0
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < (o.duel ? 4 : 9); i++) {
       const angle = aim + (i ? (rand() - 0.5) * 3.8 : 0)
       let p = { ...o.self },
         score = 0

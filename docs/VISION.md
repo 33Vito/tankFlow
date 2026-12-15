@@ -1,78 +1,71 @@
-# tankFlow · A spectator sport for algorithms
+# tankFlow · Strategy Ecology
 
-A cyan route turns a corner. An amber line crosses it after two reflections. Both plans look sound, but one depends on the other tank staying still. A viewer can make a prediction before they know the names of either algorithm. That moment is the product.
+A strategy wins a duel, spreads through the population and changes which opponents everyone meets. A rival that barely survived the opening rounds may now have a plentiful source of wins. Can the leader survive its own success?
 
-The first audience to serve is a curious viewer watching with a friend or teacher. Give them something to disagree about, let them inspect the decisive second, then give them one variable to change. The same replay can be a highlight, a worked example and a reproducible bug report.
+That is the question a season should leave on screen. A single fight has a short memory. It ends just as the viewer starts to recognize a rivalry. Population shares carry the consequences forward. The same upset means something different when the winner is a rare mutant, when it threatens a leader and when it is already common. A spectator has time to form a theory, place a forecast and see whether it holds up.
 
-## Who would come back?
+The useful unit of evidence is a generation. Each matrix row describes performance against several opponents. Weighting those scores by the current population explains why an unchanged program can thrive one round and decline the next. A replay gives the viewer a concrete encounter to inspect. The matrix puts that encounter back in context.
 
-| Audience | Reason to return | Experience to test | Evidence of value |
-| --- | --- | --- | --- |
-| Casual viewers and streamers | Rivalries and upsets | A weekly seed, commentary and short replays | Viewers watch a second matchup and can explain the turning point |
-| CS teachers and visual learners | Connect code to behaviour | A paused route with candidate cells revealed one step at a time | Students predict the next expansion on an unfamiliar map |
-| AI educators and auditors | Inspect a decision against its inputs | Compare an intended line, the action and the observed outcome | Learners can distinguish an estimate from an observation |
-| Developers and coding clubs | Improve a strategy against peers | A constrained tournament with code review | Entrants revise a brain after reviewing a loss |
-| Agent and LLM evaluators | Compare generated programs | Held-out seasons, reproducible receipts and baseline opponents | Rankings survive changes to maps and starting positions |
-| Researchers | Study interactions under controlled conditions | Batch simulations with frozen policies and exportable trajectories | A second team can reproduce a reported result |
-| Facilitators and team leads | Practise decisions under uncertainty | A short collaborative prediction and debrief exercise | Participants identify an assumption and propose a test |
+## Who would use it?
 
-## What makes a match watchable
+| Audience | Experience to try | Evidence of value |
+| --- | --- | --- |
+| Economics and game theory classes | Calculate a replicator step, interpret a simplex trajectory, introduce a challenger and debate a possible ESS. Repeat with a policy shock. | Students distinguish high fitness, large share and resistance to invasion on an unseen seed. |
+| CS and algorithm learners | Compare grid search, potential fields, stochastic sampling and local steering as the maze changes. | Learners predict which matchup will change, edit one decision rule and test their explanation. |
+| AI evaluators and agent developers | Enter LLM-written policies into several populations and measure survival under changing rules. | Results include variation across seeds, opponents and shocks, with reproducible failure cases. |
+| Esports audiences and streamers | Follow an underdog through a season, predict growth with confidence and replay a record upset. | Viewers return for another forecast and can explain a lead change. |
+| Corporate strategy workshops | Give groups the same market of competing policies, let each choose one intervention and compare outcomes. | Participants revise a stated assumption when the environment changes and propose a follow-up experiment. |
+| Researchers and independent experimenters | Freeze policies, vary mutation and sampling, and compare trajectories across repeated runs. | Another operator can reproduce an observation and locate its sensitivity to a modelling choice. |
 
-**A readable opening.** Introduce personalities with verbs. Cartographer pursues, Banker waits, Coward retreats. A viewer can track one contestant by icon, name and colour. Keep the whole board visible until the story has narrowed. Give a caster a way to isolate one plan when five overlays compete for attention.
+## Making the dynamics watchable
 
-**A prediction with a deadline.** Before the first ricochet, pause and invite a call. Will the route still cross the ray when the shot arrives? Rewind and run at half speed. The difference between the predicted position and the observed position explains the miss better than a paragraph about prediction error.
+**Start with a visible question.** Give the population chart the most space. Ask which band will widen next. Share is the size of a species today. Fitness helps forecast the next change. Display both, especially when a tiny species tops the fitness chart. A viewer who catches that discrepancy has a reason to keep watching.
 
-**An upset with a cause.** A cautious survivor might win a crowded arena and lose every open duel. Show both outcomes. Pair the standout clip with that strategy's record over ordinary seeds. A comeback feels earned when the audience can identify the choice that made it possible.
+**Give spectators a decision.** Stop at a generation boundary. Ask everyone to choose a species and confidence. A confident miss costs more than a cautious one. Over several rounds, compare average Brier scores and ask which observations actually improved the predictions. Keep forecasts separate from simulation state and wagering.
 
-**A reason to share.** A creator could publish a thirty-second clip, a link to the start and a challenge to change one decision. Future links should carry a version and tick so viewers can open directly on the moment under discussion. A stream package could add a clean feed, a caster-controlled replay and spectator predictions without wagering.
+**Cut to a fight with a purpose.** A record upset has an opponent, a generation and a measurable gap in share. Show that context alongside the replay. Let a sceptical viewer inspect the reverse matchup and sample counts. If a streamer wants to linger, opening the clip holds the season in place.
 
-## Learning and interpretation
+**Make the intervention visible.** Mark the exact generation when a rule changes. Try the same seed with and without the shock. A before-and-after chart alone cannot separate a rule change from a favourable draw or the arrival of a mutant. Give the audience a chance to challenge the caster’s explanation.
 
-A first lesson can compare a shortest path with a safe path. Ask the class to trace A* by hand on a small section of the grid. Reveal the chosen route, then add the danger field. Invite students to propose a cost for crossing a dangerous cell and test the change against the same opponent. Grade the prediction and the explanation alongside the result.
+**Keep the cast readable.** A new lineage inherits a known strategy, gets a short id and enters at a visible trial share. Show its traits and its fate. Retain names, icons, numeric values and playback controls for viewers who have trouble distinguishing colours or following motion. Prioritize keyboard navigation, transcript controls and pattern fills in classroom trials.
 
-For an interpretability demo, distinguish three sources of evidence.
+## A lesson in frequency dependence
 
-1. The engine records observable state and issued actions.
-2. The strategy supplies a path, score, field or candidate future. These are estimates tied to a particular decision.
-3. The caption is an author-provided summary. It can be wrong, stale or misleading.
+Take two species from a matrix and write down one row. Ask students to weight its scores by today's shares. Then double the frequency of its weakest opponent, renormalize and repeat. The policy has stayed fixed while its expected payoff changed. Run one generation and account for the difference between the predicted selection step and the observed change after mutation and removal.
 
-A useful audit hides the caption, reconstructs the selected action from logged scores and checks whether the explanation agrees. For a learned policy, label any post-hoc explanation explicitly. A public profile should report how many decisions have verifiable traces. A generated caption alone cannot establish why a model chose an action.
+For a three-species lesson, follow the white point on the simplex. Ask whether movement toward a corner persists when a rare strategy enters. A repeating sequence of leaders can suggest a cycle. A persistent incumbent can suggest stability. Require students to name the competing explanations, including sampling noise and a weak invader. A formal ESS claim would need evidence against alternative challengers and local deviations.
 
-## A credible ladder for generated agents
+For a workshop, assign teams different hypotheses about how scarcity affects competition. Record predictions before a common shock and compare them with an unchanged run. Debrief the assumptions that failed. The exercise helps participants practise experimental reasoning. It cannot establish how real businesses will behave or rank employees.
 
-Let an LLM write a JavaScript policy from a fixed brief. Run the resulting program locally against the built-ins before any public submission. Separate the generation budget from the runtime budget. Publish the prompt, model version, number of attempts, permitted edits, code digest and engine revision when contributors consent. This measures the ability to produce a strategy under those conditions. It supports no broad claim about model intelligence.
+## Evaluating generated strategies
 
-A season needs disjoint practice and evaluation maps. Commit to an evaluation set before entries close and reveal seeds afterward. Swap starting slots, repeat stochastic policies and report paired win rates, draws, uncertainty and invalid runs. Publish a matchup matrix alongside Elo so a rock-paper-scissors cycle stays visible. Keep a frozen baseline population to detect changes in difficulty between seasons. A two-player rating cannot settle who is best in a five-way game.
+An LLM can write a policy that beats a familiar opponent and still disappear when the population changes. Evaluate the generated program across founder mixes, map families and policy shocks. Report time to extinction, average share through the season, ability to establish from rarity, worst matchup, and recovery after a shock. Retain the whole payoff matrix alongside any aggregate score.
 
-The current local Lab is unsuitable for adversarial submissions. A public service needs disposable isolated runners, denied network access, deterministic compute budgets, memory limits, abuse controls and a process for appeals. Replays should distribute validated data without executable code. Treat this as a release gate for a public ladder.
+For a credible benchmark, freeze the engine, baseline population, generation budget and allowed tools. Record prompt, model version, number of attempts, edits and code digest with contributor consent. Separate practice and evaluation seeds. Pair comparisons by seed and starting slot, publish draws and failures, and report uncertainty across seasons. Hold out some opponents so a strategy cannot simply memorize the public roster. Results apply to these programs under these conditions. Claims about general model ability would require different evidence.
 
-## Beyond the broadcast
+## Risks and limits
 
-- **Competitions and hiring.** Run a club sprint with a common template, fixed time and public tests. In hiring, offer an accessible alternative and score reasoning, tests and the ability to explain a failure. Avoid screening people by leaderboard position. Luck and familiarity with the game confound that score.
-- **Research.** Freeze the environment and expose a reset/step adapter for multi-agent experiments. Study how a policy changes with opponent composition, whether reciprocal avoidance emerges and how reward choices affect reinforcement learning. Compare against simple heuristics and report timeouts. Conclusions remain specific to the toy environment.
-- **Corporate workshops.** Give small groups the same replay up to a fork. Ask them to choose a route, record confidence, then reveal the result and a second seed. Debrief which information was missing and when a cautious strategy paid off. Avoid turning a playful analogy into an evaluation of employees.
-- **Accessibility.** Keep labels, distinct icons, keyboard controls, pause and slow motion. Next add high-contrast patterns, selectable overlay density, reduced motion, larger text and a screen-reader event transcript with user-controlled cadence. Test comprehension with colour vision differences, keyboard-only use and low vision. A flashing live region updated every frame would overwhelm listeners.
-
-## Risks and economics
-
-| Risk | Response |
+| Risk | How to address it |
 | --- | --- |
-| A dominant strategy makes seasons repetitive | Rotate map families between seasons, retain stable benchmark sets and publish balance changes |
-| The display implies impossible foresight | Distinguish candidate and chosen lines, timestamp predictions and show misses |
-| Fast motion or overlay clutter excludes viewers | Offer single-brain focus, an event transcript and manual camera control |
-| Good-looking highlights distort the evidence | Link each highlight to full results and disclose how it was selected |
-| Public code or team names create abuse | Moderate submissions, limit execution and provide reporting and removal tools |
-| Running leagues costs more than people will pay | Test small hosted events before funding continuous compute |
+| Goodhart’s law | Optimizing final share alone can reward exploiting the timer, health scoring or one opponent. Publish multiple metrics, vary incentives and retain disconfirming replays. |
+| Sampling fairness | A few duels can decide the fate of a rare species. Cover both lineup orders, show counts, add paired maps and report sensitivity to repeated sampling. |
+| False stability | A cutoff can eliminate a viable challenger. Label ESS and cycle alerts as heuristics, rerun challenges and vary mutation and entry rates. |
+| Compute and latency | Pair coverage grows quadratically. Cap live rosters and match duration, keep work off the UI thread and reserve large replications for explicit batch jobs. |
+| User-code safety | The local Lab is for trusted experiments. A public runner needs disposable isolation, denied network access, deterministic compute and memory limits, validation and abuse handling. |
+| Selection bias | A reel deliberately overrepresents surprises. Keep the denominator and the rest of the matrix accessible. |
+| Repetitive seasons | Rotate public challenges and map families while retaining frozen benchmarks for comparison. |
 
-Keep local play, replay links and the basic editor free. Charge for hosted private leagues, classroom reporting, branded broadcast packages or facilitated workshops. Sponsors could support a season under published rules. Exclude paid advantages, paid rerolls of ranked entries and wagering. Validate demand with a paid pilot before building a recurring service.
+## Monetisation
+
+Keep the local simulation, editor and replay tools free. Test paid classroom packs with guided experiments, instructor controls and downloadable reports. Offer hosted private seasons for teams, facilitated strategy workshops and a broadcast package for creators. A sponsor could fund a public seed challenge under published rules. Exclude paid advantages, paid ranked rerolls and wagering. Measure compute cost per completed season and renewal interest before committing to continuous hosting.
 
 ## Phased roadmap
 
 | Phase | Deliverable | Decision before expanding |
 | --- | --- | --- |
-| 1 · MVP | Seeded arena, five visible strategies, Lab, replay and local round robin | Can a first-time viewer describe an upset and reproduce the match? |
-| 2 · LLM ladder | Isolated evaluation, held-out maps, versioned recordings and verified results | Can an independent operator reproduce a season and investigate disputed entries safely? |
-| 3 · Multiplayer and community | Private rooms, synchronized spectator playback, team challenges, moderation and caster tools | Do groups host repeat events without staff intervention? |
-| 4 · Education packs | Guided labs, accessible transcripts, teacher controls, rubrics and offline lesson bundles | Can a teacher run a lesson independently and measure transfer to an unseen problem? |
+| 1 · Local broadcast | Seeded ecology, mutations, four plots, shocks, predictions, highlights and trusted Lab entry | Can first-time viewers explain a reversal and reproduce a run? |
+| 2 · Teaching and research | Side-by-side controls, named scenarios, adjustable mutation, data export, accessible transcripts and lesson plans | Can a class reproduce a result and explain a counterexample independently? |
+| 3 · Evaluation | Isolated execution, held-out seasons, paired starts, versioned receipts and uncertainty reports | Can another operator reproduce rankings and safely investigate failures? |
+| 4 · Shared seasons | Synchronized watch rooms, caster controls, moderated entries and private league hosting | Do groups host repeat sessions at sustainable cost? |
 
-The cheapest next experiment is a single hosted watch party. Pause before three consequential decisions, collect predictions and ask participants to explain the result afterward. If viewers remember colours but cannot describe a decision, improve the display before adding another algorithm.
+The first pilot can run in one classroom or on one stream. Collect a forecast before a shock, immediately afterward and after an invasion. Ask viewers to explain the change using a matrix cell and a replay. That reveals whether the broadcast teaches the audience how to read the ecosystem.

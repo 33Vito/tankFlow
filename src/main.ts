@@ -1,4 +1,5 @@
 import './style.css'
+import { ecology } from './ui/ecology.ts'
 import { brain, builtins } from './brains/registry.ts'
 import { Match } from './engine/match.ts'
 import type { Recording } from './engine/match.ts'
@@ -26,7 +27,7 @@ const seed = Number(params.get('seed') ?? 1042) >>> 0
 let match = new Match(seed, (selection.length >= 2 ? selection : defaultIds).slice(0, 5).map(brain))
 let replay: Replay | undefined
 let speed = speeds.find((s) => s === Number(params.get('speed'))) ?? 1
-let mind = params.get('mind') !== '0',
+let mind = params.get('mind') === '1',
   follow = params.get('follow') === '1'
 let mode = 'arena',
   playing = true,
@@ -35,17 +36,28 @@ let runner: LabRunner | undefined,
   source = ''
 let audio: AudioContext | undefined,
   sound = false
-let view = new Broadcast($('canvas'))
+let view = new Broadcast($('#broadcast canvas'))
 const timeline = $<HTMLInputElement>('.timeline input')
-const dialog = $<HTMLDialogElement>('dialog')
+const dialog = $<HTMLDialogElement>('dialog:has(#config)')
 const editor = $<HTMLTextAreaElement>('textarea')
 editor.value = template
+const eco = ecology(params, seed, toast)
 const league = tournament(() => match.state.seed, watch)
 const current = () => (mode === 'replay' && replay ? replay : match)
 Object.defineProperty(window, '__tankflow', {
   get() {
-    const { state } = current()
-    return { tick: state.tick, state, winner: state.winner, mode, playing, mind, speed, follow }
+    const state = mode === 'ecology' ? eco.state : current().state
+    return {
+      ...eco.snapshot,
+      tick: state?.tick ?? 0,
+      state,
+      winner: state?.winner ?? null,
+      mode,
+      playing: mode === 'ecology' ? eco.playing : playing,
+      mind,
+      speed,
+      follow,
+    }
   },
 })
 
@@ -62,7 +74,10 @@ function toast(message: string) {
 
 function sync() {
   const { log } = current()
-  const hash = `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}`
+  const hash =
+    mode === 'ecology'
+      ? eco.url()
+      : `seed=${log.seed}&brains=${log.ids.join(',')}&speed=${speed}&mind=${+mind}&follow=${+follow}&mode=${mode}`
   history.replaceState(null, '', '#' + hash)
   for (const el of document.querySelectorAll<HTMLElement>('[data-mode]')) {
     el.classList.toggle('active', el.dataset.mode === mode)
@@ -86,8 +101,8 @@ function sync() {
 }
 
 function showFrame() {
-  const { state, decisions, log } = current()
-  hud(state, decisions)
+  const { state, log } = current()
+  hud(state)
   if (mode === 'replay') {
     timeline.max = String(log.frames.length)
     timeline.value = String(state.tick)
@@ -113,11 +128,12 @@ function changeMode(next: string) {
   if (mode === 'arena') resume = playing
   mode = next
   playing = next === 'arena' ? resume : next === 'replay'
-  for (const id of ['tournament', 'lab', 'learn', 'broadcast']) {
+  for (const id of ['ecology', 'tournament', 'lab', 'learn', 'broadcast']) {
     $('#' + id).hidden = id !== next && !(id === 'broadcast' && ['arena', 'replay'].includes(next))
   }
+  eco.activate(mode === 'ecology')
   if (next === 'tournament') league.open()
-  view = new Broadcast($('canvas'))
+  view = new Broadcast($('#broadcast canvas'))
   sync()
 }
 function watch(log: Recording) {
@@ -197,9 +213,10 @@ $('#fullscreen').onclick = async () => {
 $('#prev').onclick = () => seek(replay!.state.tick - 1)
 $('#next').onclick = () => seek(replay!.state.tick + 1)
 timeline.oninput = () => seek(timeline.valueAsNumber)
-$('#back').onclick = () => changeMode('arena')
+$('#back').onclick = () => changeMode('ecology')
 $('#share').onclick = async () => {
-  if (current().log.ids.includes('custom')) return toast('Lab code is local and cannot be shared.')
+  if (mode === 'ecology' ? eco.custom : current().log.ids.includes('custom'))
+    return toast('Lab code is local and cannot be shared.')
   try {
     await navigator.clipboard.writeText(location.href)
     toast('Link copied')
@@ -230,11 +247,11 @@ function tone(frequency: number) {
 }
 
 const checks = [...dialog.querySelectorAll<HTMLInputElement>('[type=checkbox]')]
-const input = $<HTMLInputElement>('dialog [type=number]')
+const input = $<HTMLInputElement>('#config [type=number]')
 const selected = () => checks.filter((el) => el.checked).map((el) => el.value)
 function validate() {
   const count = selected().length
-  $<HTMLButtonElement>('dialog .primary').disabled = count < 2 || count > 5
+  $<HTMLButtonElement>('#config .primary').disabled = count < 2 || count > 5
 }
 $('#setup').onclick = () => {
   input.value = String(match.state.seed)
@@ -262,6 +279,21 @@ $('#reset').onclick = () => {
   editor.value = template
   $('#error').textContent = ''
 }
+$('#enter').onclick = async () => {
+  const code = editor.value
+  const validator = new LabRunner()
+  try {
+    if (!code.trim()) throw Error('Write a strategy first')
+    await validator.load(code)
+    $('#error').textContent = ''
+    eco.enter(code)
+    changeMode('ecology')
+  } catch (e) {
+    $('#error').textContent = String(e)
+  } finally {
+    validator.stop()
+  }
+}
 $('#fight').onclick = () => {
   $('#error').textContent = ''
   void start(
@@ -271,6 +303,17 @@ $('#fight').onclick = () => {
   )
 }
 window.addEventListener('keydown', (e) => {
+  if (
+    mode === 'ecology' &&
+    e.key === ' ' &&
+    !e.repeat &&
+    e.target === document.body &&
+    !document.querySelector('dialog[open]')
+  ) {
+    e.preventDefault()
+    $('#eco-play').click()
+    return
+  }
   if (
     dialog.open ||
     $('#broadcast').hidden ||
@@ -302,6 +345,7 @@ let last = performance.now(),
 async function animate(now: number) {
   const dt = Math.max(0, Math.min(0.12, (now - last) / 1000))
   last = now
+  if (mode === 'ecology') eco.draw(dt)
   if (!$('#broadcast').hidden) {
     const game = current()
     if (playing && !dialog.open) {
@@ -328,9 +372,9 @@ async function animate(now: number) {
       if (game.state.impacts.length > impacts) tone(game.state.impacts.at(-1)?.killed ? 120 : 290)
       showFrame()
     }
-    view.draw(current().state, current().decisions, mind, follow, dt)
+    view.draw(current().state, mind, follow, dt)
   }
   requestAnimationFrame(animate)
 }
-changeMode(modes.find((m) => m === params.get('mode')) ?? 'arena')
+changeMode(modes.find((m) => m === params.get('mode')) ?? 'ecology')
 requestAnimationFrame(animate)

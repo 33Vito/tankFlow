@@ -1,4 +1,13 @@
 const paths: Record<string, string> = {
+  ecology: 'M3 19V5m0 14h18M6 14l5-6 4 4 6-8M6 18l5-5 4 3 6-6',
+  chart: 'M3 4v16h18M4 15l5-6 5 3 6-8M4 19l5-5 5 3 6-6',
+  matrix: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  fitness: 'M3 4v16M7 6h14M7 12h10M7 18h6',
+  simplex: 'M12 3 2 20h20zM7 12h10M7 12l5 8 5-8',
+  predict: 'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M8 12a4 4 0 1 1 8 0 4 4 0 1 1-8 0M12 12l9-9',
+  reel: 'M3 5h18v14H3zM10 9l5 3-5 3z',
+  left: 'M15 6l-6 6 6 6',
+  right: 'M9 6l6 6-6 6',
   arena: 'M3 12h5m8 0h5M12 3v5m0 8v5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M11 12h2',
   tournament: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 2v5m-4 2h8',
   replay: 'M3 4v6h6M4 9a9 9 0 1 1 0 7m7-8 5 4-5 4z',

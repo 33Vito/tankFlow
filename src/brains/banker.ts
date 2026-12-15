@@ -7,7 +7,7 @@ export const banker: Brain = {
   color: '#ffb444',
   algorithm: 'Ricochet search',
   description:
-    'Amber rays trace candidate shots through up to three reflections. Banker only fires when the current heading predicts a bank hit. Great around corners, vulnerable to moving targets.',
+    'Banker searches for shots through up to three reflections. Banker only fires when the current heading predicts a bank hit. Great around corners, vulnerable to moving targets.',
   think(o, memory) {
     const now = trace(o, o.self.heading, 3)
     const hit = predictedHit(o, now)
@@ -18,8 +18,9 @@ export const banker: Brain = {
       chosen = now
     const overlays: Overlay[] = []
     const base = Number(memory.aim ?? o.self.heading)
-    for (let i = 0; i < 96; i++) {
-      const angle = base + (i * Math.PI) / 48
+    const samples = o.duel ? 24 : 96
+    for (let i = 0; i < samples; i++) {
+      const angle = base + (i * 2 * Math.PI) / samples
       const points = trace(o, angle, 3)
       const candidate = predictedHit(o, points)
       if (i === 6 || i === 87) overlays.push({ type: 'ray', points, faint: true })
@@ -43,7 +44,7 @@ export const banker: Brain = {
         ? 'Bank locked on ' + hit.target.id
         : bounces
           ? 'Lining up bank ×' + bounces
-          : 'Scanning 96 angles',
+          : 'Scanning ' + samples + ' angles',
       overlays,
       !!ready,
     )

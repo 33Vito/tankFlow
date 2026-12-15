@@ -10,7 +10,7 @@ export const coward: Brain = {
   color: '#ff638c',
   algorithm: 'Potential field',
   description:
-    'Pink tiles show danger from nearby opponents and projected bullet paths. Coward moves down the danger gradient and reverses to keep rivals in view. Local minima can trap it.',
+    'Coward estimates danger from nearby opponents and projected bullet paths. Coward moves down the danger gradient and reverses to keep rivals in view. Local minima can trap it.',
   think(o) {
     const here = cell(o.self)
     const cells = o.maze.links.map((_, id) => {

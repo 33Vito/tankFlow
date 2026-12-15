@@ -16,6 +16,7 @@ export interface Bullet extends Point {
   bounces: number
 }
 export interface Observation {
+  duel?: boolean
   tick: number
   seed: number
   maze: Maze

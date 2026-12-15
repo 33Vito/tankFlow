@@ -1,11 +1,11 @@
 import { brain } from '../brains/registry.ts'
-import type { Decision, Tank } from '../brains/api.ts'
+import type { Tank } from '../brains/api.ts'
 import type { Point, Wall } from '../engine/geometry.ts'
 import { HEIGHT, WIDTH } from '../engine/maze.ts'
 import type { State } from '../engine/physics.ts'
 import { HP } from '../engine/physics.ts'
 import { Camera, H, W } from './camera.ts'
-import { overlay } from './overlays.ts'
+import { heatmap } from './overlays.ts'
 
 type Ctx = CanvasRenderingContext2D
 function box(c: Ctx, x: number, y: number, w: number, h: number, radius: number, color: string) {
@@ -105,11 +105,19 @@ function vehicle(c: Ctx, t: Tank, color: string) {
   c.restore()
 }
 
-function label(c: Ctx, t: Tank, color: string, positions: Point[], tanks: Tank[], scale: number) {
+function label(
+  c: Ctx,
+  t: Tank,
+  color: string,
+  title: string,
+  hp: number,
+  positions: Point[],
+  tanks: Tank[],
+  scale: number,
+) {
   c.save()
   c.font = 'bold 14px Arial, sans-serif'
   c.textAlign = 'center'
-  const title = brain(t.id).name
   const w = c.measureText(title).width + 14
   const x = Math.max((w * scale) / 2, Math.min(t.x, WIDTH - (w * scale) / 2))
   // Prefer the space above a tank. Avoid hiding another vehicle when clustered.
@@ -130,17 +138,19 @@ function label(c: Ctx, t: Tank, color: string, positions: Point[], tanks: Tank[]
   box(c, -w / 2, -12, w, 23, 5, '#080f1cef')
   c.fillStyle = color
   c.fillText(title, 0, 3)
-  for (let i = 0; i < HP; i++) box(c, -22 + i * 9, 6, 8, 3, 0.7, i < t.hp ? color : '#394355')
+  for (let i = 0; i < hp; i++) box(c, -4.5 * hp + i * 9, 6, 8, 3, 0.7, i < t.hp ? color : '#394355')
   c.restore()
 }
 
 export class Broadcast {
   camera = new Camera()
   canvas: HTMLCanvasElement
-  constructor(canvas: HTMLCanvasElement) {
+  teams: (id: string) => { name: string; color: string }
+  constructor(canvas: HTMLCanvasElement, teams = brain as Broadcast['teams']) {
+    this.teams = teams
     this.canvas = canvas
   }
-  draw(s: State, decisions: Decision[], mind: boolean, follow: boolean, dt: number) {
+  draw(s: State, xray: boolean, follow: boolean, dt: number) {
     const canvas = this.canvas
     const scale = (Math.min(2.5, devicePixelRatio * 1.35) * canvas.clientWidth) / W
     if (!scale) return
@@ -158,26 +168,12 @@ export class Broadcast {
     c.scale(camera.zoom, camera.zoom)
     c.translate(-camera.x, -camera.y)
     floor(c)
-    if (mind) {
-      c.save()
-      c.beginPath()
-      c.rect(0, 0, WIDTH, HEIGHT)
-      c.clip()
-      for (const heat of [true, false])
-        decisions.forEach((d, i) => {
-          const t = s.tanks[i]
-          if (t.hp)
-            for (const o of d.thought.overlays) {
-              if ((o.type === 'heat') === heat) overlay(c, o, brain(t.id).color)
-            }
-        })
-      c.restore()
-    }
+    if (xray) heatmap(c, s)
     barriers(c, s.maze.walls)
     const alive = s.tanks.filter((t) => t.hp)
-    for (const t of alive) vehicle(c, t, brain(t.id).color)
+    for (const t of alive) vehicle(c, t, this.teams(t.id).color)
     for (const { x, y, owner, v } of s.bullets) {
-      const color = brain(owner).color
+      const color = this.teams(owner).color
       for (let i = 7; i > 0; i--) {
         disk(c, x - i * v.x * 3, y - i * v.y * 3, 3.6 - 0.35 * i, color + '77')
       }
@@ -191,7 +187,7 @@ export class Broadcast {
       const life = (s.tick - e.tick) / (e.killed ? 48 : 20)
       if (life >= 1) continue
       c.globalAlpha = 1 - life
-      const color = brain(e.victim).color
+      const color = this.teams(e.victim).color
       disk(c, e.x, e.y, (1 - life) * 17, '#ffffffaa')
       for (let i = 0; i < 18; i++) {
         const r = life * (e.killed ? 95 : 42) * (0.4 + (i % 5) * 0.16)
@@ -201,6 +197,16 @@ export class Broadcast {
     }
     const positions: Point[] = []
     const textScale = Math.min(1.85, Math.max(1, 870 / (canvas.clientWidth * camera.zoom)))
-    for (const t of alive) label(c, t, brain(t.id).color, positions, alive, textScale)
+    for (const t of alive)
+      label(
+        c,
+        t,
+        this.teams(t.id).color,
+        this.teams(t.id).name,
+        s.rules ? 2 : HP,
+        positions,
+        alive,
+        textScale,
+      )
   }
 }

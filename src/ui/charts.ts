@@ -1,0 +1,204 @@
+import type { Generation, Shock } from '../ecology/index.ts'
+import type { Species } from '../ecology/population.ts'
+import type { Moment } from '../ecology/events.ts'
+import { icon } from './icons.ts'
+import { $ } from './layout.ts'
+
+const pct = (x: number) => (x * 100).toFixed(1) + '%'
+const short = (s: Species) => (s.born ? s.id.toUpperCase() : s.name)
+const share = (pop: Species[], id: string) => pop.find((s) => s.id === id)?.share ?? 0
+const dot = (s: Species) => `<i style="background:${s.color}"></i>`
+const legend = (pop: Species[]) =>
+  pop.map((s) => `<span title="${s.name}">${dot(s)}${short(s)} <b>${pct(s.share)}</b></span>`).join('')
+
+export function area(history: Species[][], shocks: Shock[]) {
+  const end = history.length - 1
+  const all = new Map(history.flat().map((s) => [s.id, s]))
+  const rows = end ? history : [history[0], history[0]]
+  const x = (i: number) => Math.round((i * 100000) / (rows.length - 1)) / 100
+  const y = rows.map(() => 200)
+  // Shared cubic boundaries have horizontal tangents and cannot cross between samples.
+  function line(ys: number[], start: number, reverse: boolean) {
+    const coords = ys.map((v, i) => [x(i + start), Math.round(v * 100) / 100])
+    if (reverse) coords.reverse()
+    return coords
+      .map(([u, v], i) => {
+        if (!i) return (reverse ? 'L' : 'M') + u + ',' + v
+        const [a, b] = coords[i - 1]
+        const c = Math.round((a + (u - a) * 0.38) * 100) / 100
+        return `C${c},${b} ${(a + u - c).toFixed(2)},${v} ${u},${v}`
+      })
+      .join('')
+  }
+  let shapes = ''
+  for (const s of all.values()) {
+    // Only draw the interval where this species existed, including its zero endpoints.
+    const start = Math.max(0, s.born - 1)
+    const lost = rows.findIndex((pop, i) => i >= s.born && !share(pop, s.id))
+    const stop = lost === -1 ? rows.length : lost + 1
+    const bottom = line(y.slice(start, stop), start, true)
+    for (let i = start; i < stop; i++) y[i] -= 200 * share(rows[i], s.id)
+    const top = line(y.slice(start, stop), start, false)
+    shapes += `<linearGradient id="fill-${s.id}" x2="0" y2="1"><stop stop-color="${s.color}" stop-opacity=".86"/><stop offset="1" stop-color="${s.color}" stop-opacity=".5"/></linearGradient>
+      <path d="${top + bottom}Z" fill="url(#fill-${s.id})"><title>${s.name}</title></path>
+      <path d="${top}" stroke="${s.color}" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/>`
+  }
+  const interval = Math.max(1, Math.ceil(end / 8))
+  const ticks = Array.from({ length: end + 1 }, (_, i) => i).filter(
+    (i) => i === end || (i % interval === 0 && end - i >= interval * 0.7),
+  )
+  const markers = [...new Set(shocks.filter((s) => s.generation <= end).map((s) => s.generation))].map(
+    (g) =>
+      `<div class="marker" style="left:${x(g) / 10}%" title="${shocks
+        .filter((s) => s.generation === g)
+        .map((s) => s.key + ' ' + s.value)
+        .join(', ')}">${icon('bolt')}</div>`,
+  )
+  const plot = $('#plot')
+  plot.innerHTML = `<svg role="img" aria-label="Population shares through generation ${end}" preserveAspectRatio="none" viewBox="0 0 1000 200">${shapes}</svg>
+    ${[0, 25, 50, 75, 100].map((n) => `<div class="gridline" style="bottom:${n}%"><span>${n}%</span></div>`).join('')}
+    ${ticks.map((i) => `<span class="xlabel" style="left:${end ? x(i) / 10 : 0}%">${i}</span>`).join('')}
+    ${markers.join('')}<div id="cursor" hidden><div class="key"></div></div>`
+  $('#legend').innerHTML = legend(history.at(-1)!)
+  plot.onpointermove = (e) => {
+    const i = Math.max(
+      0,
+      Math.min(end, Math.round(((e.clientX - plot.getBoundingClientRect().left) / plot.clientWidth) * end)),
+    )
+    const cursor = $('#cursor')
+    cursor.hidden = false
+    cursor.style.left = (end ? x(i) / 10 : 0) + '%'
+    cursor.classList.toggle('flip', i > end / 2)
+    $('#cursor .key').innerHTML =
+      '<b>Generation ' +
+      i +
+      '</b>' +
+      legend(history[i]) +
+      shocks
+        .filter((s) => s.generation === i)
+        .map((s) => '<b>⚡ ' + s.key + ' ' + s.value + '</b>')
+        .join('')
+  }
+  plot.onpointerleave = () => {
+    $('#cursor').hidden = true
+  }
+}
+
+export function matrix(r: Generation) {
+  const el = $('#matrix')
+  const team = (s: Species, row = false) =>
+    `<span title="${s.name}" style="color:${s.color}">${s.born && !row ? short(s) : icon(s.base)}</span>`
+  el.style.setProperty('--n', String(r.entrants.length))
+  el.innerHTML =
+    '<small>vs</small>' +
+    r.entrants.map((s) => team(s)).join('') +
+    r.matrix
+      .map(
+        (row, i) =>
+          `<div>${team(r.entrants[i], true)}${short(r.entrants[i])}</div>` +
+          row
+            .map((v, j) => {
+              const tint = v < 0.5 ? '#f5617d' : '#25cfad'
+              const title =
+                r.entrants[i].name +
+                ' vs ' +
+                r.entrants[j].name +
+                ' · ' +
+                pct(v) +
+                ' over ' +
+                r.counts[i][j] +
+                ' duel(s)'
+              return `<button data-cell="${i},${j}" title="${title}" aria-label="Play ${title}"
+        ><svg aria-hidden="true"><rect width="100%" height="100%" rx="5" style="fill:color-mix(in srgb,${tint} ${Math.abs(v - 0.5) * 142}%,#232e40)"/>
+        <text x="50%" y="50%" text-anchor="middle" dy=".35em" fill="${v > 0.86 ? '#071920' : '#fff'}">${Math.round(v * 100)}</text></svg></button>`
+            })
+            .join(''),
+      )
+      .join('')
+}
+
+export function fitness(r: Generation, previous: Species[]) {
+  $('#fitness').innerHTML = r.entrants
+    .map((s, i) => ({ s, f: r.fitness[i] }))
+    .sort((a, b) => b.f - a.f)
+    .map(({ s, f }) => {
+      const delta = share(r.population, s.id) - share(previous, s.id)
+      return `<div style="--team:${s.color}" title="${s.name} · fitness ${pct(f)}">
+      <span>${icon(s.base)}${short(s)}</span><svg class="bar" aria-hidden="true">
+        <rect width="100%" y="5" height="10" rx="3" fill="#253041"/>
+        <rect width="${f * 100}%" y="5" height="10" rx="3" fill="${s.color}"/>
+        <line x1="50%" x2="50%" y2="20" stroke="#ffffff90" stroke-dasharray="3 2"/>
+      </svg>
+      <b>${f.toFixed(2)}</b><em class="${delta >= 0 ? 'gain' : 'loss'}">${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}</em></div>`
+    })
+    .join('')
+}
+
+export function simplex(history: Species[][]) {
+  const current = history.at(-1)!
+  // Preserve vertex identity across lead changes.
+  const leaders = [...current].sort((a, b) => b.share - a.share).slice(0, 3)
+  const trio = current.filter((s) => leaders.includes(s))
+  const plot = $('#triangle')
+  if (trio.length < 3) {
+    plot.textContent = 'Waiting for a third species'
+    return
+  }
+  $('#dominants').textContent =
+    current.filter((s) => s.share >= 0.1).length === 3 ? 'Three dominant species' : 'Top three · rescaled'
+  const vertices = [
+    [160, 30],
+    [52, 212],
+    [268, 212],
+  ]
+  function point(values: number[]) {
+    const sum = values.reduce((a, b) => a + b, 0)
+    return [0, 1].map((axis) => values.reduce((t, v, i) => t + vertices[i][axis] * v, 0) / sum)
+  }
+  let grid = ''
+  for (let i = 0; i < 3; i++)
+    for (let k = 1; k < 5; k++) {
+      const at = (j: number) => point(vertices.map((_, n) => (n === i ? k : n === j ? 5 - k : 0)))
+      grid += `<path d="M${at((i + 1) % 3)}L${at((i + 2) % 3)}" stroke="#34445b"/>`
+    }
+  const points = history
+    .filter((pop) => trio.every((s) => share(pop, s.id) > 0))
+    .map((pop) => point(trio.map((s) => share(pop, s.id))))
+  plot.innerHTML = `<svg viewBox="0 0 320 244" role="img" aria-label="Ternary population trajectory">
+    <polygon points="${vertices.join(' ')}" fill="#0c1420" stroke="#657997"/>${grid}
+    <polyline points="${points.join(' ')}" stroke="#bcfa63" stroke-width="2" fill="none"/>
+    ${points.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === points.length - 1 ? 5 : 2.5}" fill="${i === points.length - 1 ? 'white' : '#bcfa63'}"/>`).join('')}
+    ${trio.map((s, i) => `<text x="${vertices[i][0]}" y="${i ? 235 : 17}" text-anchor="middle" font-size="13" fill="${s.color}">${short(s)}</text>`).join('')}</svg>`
+}
+
+const labels = {
+  shock: 'Policy shock',
+  extinction: 'Extinction',
+  dominance: 'Lead change',
+  cycle: 'Cycle detected',
+  ess: 'Possible ESS',
+  invasion: 'Invasion',
+  success: 'Invasion succeeded',
+  failure: 'Invasion failed',
+  upset: 'Record upset',
+  start: 'Season opened',
+}
+export function feed(events: Moment[]) {
+  $('#moments').innerHTML = events
+    .slice()
+    .reverse()
+    .map(
+      (e) =>
+        `<div class="${e.type}"><small>G${String(e.generation).padStart(2, '0')}</small><i></i><div><b>${labels[e.type]}${e.type === 'upset' ? `<button data-upset="${e.generation}" title="Play upset" aria-label="Play generation ${e.generation} upset">${icon('play')}</button>` : ''}</b>${e.message}</div></div>`,
+    )
+    .join('')
+}
+
+export function genomes(pop: Species[]) {
+  $('#genes').innerHTML = pop
+    .map(
+      (s) => `<tr><td style="color:${s.color}">${s.name}</td><td>${pct(s.share)}</td>
+    <td>${s.genome.aggression.toFixed(2)}×</td><td>${s.genome.ricochet}</td><td>${s.genome.caution}</td><td>${s.genome.discipline}</td></tr>`,
+    )
+    .join('')
+}

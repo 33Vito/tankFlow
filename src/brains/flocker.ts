@@ -8,7 +8,7 @@ export const flocker: Brain = {
   color: '#ad89ff',
   algorithm: 'Boids steering',
   description:
-    'The violet ring marks the separation zone. Steering blends attraction to the group, alignment with nearby headings and repulsion at close range. Good at circling a crowd, weaker in duels.',
+    'Steering blends attraction to the group, alignment with nearby headings and repulsion at close range. Good at circling a crowd, weaker in duels.',
   think(o) {
     const { self, enemies } = o
     let x = 0,

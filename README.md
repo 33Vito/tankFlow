@@ -1,10 +1,10 @@
-# tankFlow · Glass-Box Arena
+# tankFlow · Strategy Ecology
 
-Watch five algorithms compete in a seeded maze. Mind View puts their plans on the floor. Pause before an impact, predict who will survive, then step through the replay to find out.
+Which strategy grows when its favourite opponent disappears? Watch five species compete for population share. Change the arena rules, forecast the next generation, then open a duel to see how the numbers came about.
 
-![Mind View with an amber bank shot, cyan A* path, danger field and five live thought captions](docs/screenshots/mind-view.png)
+![Population history, payoff matrix, fitness, event feed and a featured duel](docs/screenshots/ecosystem.png)
 
-## Run locally
+## Quick start
 
 Use Node.js 22.13+ or 24 and npm. The browser app has no runtime dependencies.
 
@@ -14,85 +14,105 @@ npm run dev
 npm test
 npm run build
 npm run preview
-npm run tournament -- 3 1042
 ```
 
-The last command plays three consecutive seeds starting at 1042 using Node's built-in TypeScript stripping. With no arguments it runs one seed. For static hosting, serve the contents of `dist/` over HTTP(S). Vite emits relative asset paths for subdirectories. The app ships local Inter and Space Grotesk files with their licenses in `public/fonts/`.
+Open the address printed by Vite. **Ecosystem** starts automatically with seed 1042 and 100 generations. For a shorter experiment, open [seed 7 with an ammo change at generation 10](http://localhost:5173/#mode=ecology&seed=7&gens=40&speed=fast&shock=ammo:3@10) on the default dev server. Compare it with [the same season without the shock](http://localhost:5173/#mode=ecology&seed=7&gens=40&speed=fast).
 
-## Watch a match
+For static hosting, serve `dist/` over HTTP(S). Assets use relative paths. Inter and Space Grotesk ship locally with their licenses in `public/fonts/`.
 
-**Arena** starts immediately. Use Match setup to pick 2–5 different brains and an unsigned 32-bit seed. Shuffle starts a fresh maze. Each tank has five health points and three reusable shots. A hit or expiry returns a shot to its owner. Reflections can hit the shooter. The last survivor wins. Several survivors at 90 seconds, or no survivors, produce a draw.
+## Watch and intervene
 
-| Control | Effect |
+| Control | What happens |
 | --- | --- |
-| Space | Play or pause |
-| M | Toggle Mind View |
-| 1 / 2 / 3 / 4 | Set 1× / 2× / 4× / 8× speed |
-| 0.5× button | Slow the broadcast down |
-| Follow | Smoothly frame living tanks |
-| F | Toggle fullscreen |
-| Replay slider or ← / → | Seek or move one simulation tick |
-| Circular arrow | Restart the current match or replay |
+| Pause, play, step | Stop at a generation boundary, resume or compute one generation. Space toggles playback with the page focused. |
+| Slow, Normal, Fast | Change the wait between generations. Normal accelerates the opening four. |
+| Seed | Start a fresh built-in population with a chosen seed and season length. |
+| Circular arrow | Rerun the season with the same shocks and clear the prediction score. |
+| Shock | Change one or more rules for the next generation. A vertical bolt marks the change. Hover over the history to inspect shares and shocks. |
+| Predict | Choose a current species and a confidence before running the next generation. |
+| Payoff matrix | Select any cell, including the diagonal, to replay a sampled encounter. Hover for the mean and sample count. |
+| Highlight reel | Expand the canvas, pause, scrub or browse one highlight per generation with the arrows. Escape returns to the dashboard. |
+| Event feed | Track lead changes, challenges, extinctions, cycles and possible stability. Play a record upset directly from the feed. |
 
-**Replay** plays the recording so far. To see a complete recording, let the match finish or choose a completed duel in Tournament. Return to Arena to resume the live match. Recordings stay in memory until replaced or the tab is reloaded.
+The main chart shows the population **after** each update. Matrix and fitness describe everyone who played that generation, including a species that just went extinct. The fitness panel reports actual share change in percentage points (pp). The simplex rescales the current top three to sum to one over their shared history. Each vertex represents a pure population. The white point is the latest mix. Exactly three shares of at least 10% earn the dominant-species label.
 
-**Tournament** starts a three-seed round robin on first visit. Choose 1–10 consecutive seeds and run again to reset ratings. Each pair plays once per seed. Elo starts at 1200 with K = 24 and half a point for draws. K/D shows total opponent eliminations and deaths. A self-hit can count as a death without a kill. Click any result to watch. Changing the arena seed starts a fresh league on the next visit.
+![Expanded highlight with the result, share gap and replay controls](docs/screenshots/highlight.png)
 
-**Learn** connects each overlay to a strategy and its limitations. The avatars, labels and captions also distinguish the teams without relying on colour alone.
+The reel favours wins by smaller populations, bank finishes, large health margins and action. Its generation badge can trail the live counter while a clip finishes. The matrix reports the **mean** of its samples. The selected replay illustrates one of them.
 
-| Arena with Mind View off | Tournament |
-| --- | --- |
-| ![Arena with clean playfield](docs/screenshots/arena.png) | ![League standings and replay list](docs/screenshots/tournament.png) |
+**Prediction scoring.** The largest gain in percentage points among the species available when you picked wins. Ties go to the first in population order. Entering mutants become eligible next time. Your confidence goes to your pick and the remainder splits equally among the others. The displayed mean multiclass Brier score averages `Σᵢ (pᵢ − yᵢ)²` over forecasts, where the winning species has outcome 1 and all others 0. Zero is perfect. A certain miss costs 2.
 
-### Sharing and inspection
+## How a generation works
 
-Use Share or open [a three-brain match](http://localhost:5173/#seed=42&brains=cartographer,banker,coward&speed=4&mind=1&mode=arena) on the default dev server. The URL hash accepts `seed`, ordered comma-separated `brains`, `speed`, `mind=0|1`, `follow=0|1` and `mode=arena|replay|tournament|lab|learn`. The link describes a starting configuration. It leaves out the playhead, tournament results and user code. A fresh direct replay link simulates the built-in match first.
+1. Each founder starts with equal share. Every seventh generation, if fewer than eight species are present, a parent sampled by share seeds a mutant at 3.5%. Incumbents shrink proportionally.
+2. The worker runs one short seeded duel per ordered species pair, including mirrors, plus five pairs sampled by share. Five species therefore play 30 duels. Each tank starts with two health points. A duel ends at elimination or the time limit.
+3. A row's score against a column is `0.5 + (row HP − column HP) / 4` at the end. Average both starting orders from the row's perspective. Mirror encounters contribute both sides, hence 0.5. This rewards a health advantage even at timeout.
+4. With shares `x` and empirical matrix `A`, fitness is `fᵢ = Σⱼ Aᵢⱼ xⱼ` and mean fitness is `f̄ = Σᵢ xᵢ fᵢ`. Complementary scores make the mean 0.5. The discrete replicator equation is
 
-For automation, inspect `window.__tankflow` in development or production. Read it again for a fresh snapshot of the current tick, state, winner, mode, playing, mind, speed and follow values. Treat the state object as read-only. A null winner can mean either ongoing play or a draw. Check `state.done`. Select the board with `[data-testid="arena"]`, a feed row with `[data-brain="banker"]` or a navigation button with `[data-mode="lab"]`.
+   ```text
+   xᵢ′ = xᵢ × fᵢ / f̄
+   ```
 
-## Write a brain
+5. Mix 2.5% uniform mutation into the selected shares. Remove species below 0.5% and mutants still at or below entry share five generations after arrival. Renormalize the survivors. A mutant above entry share at that checkpoint establishes itself.
 
-Open **Lab**, edit the JavaScript function body and press **Load & fight**. This enters My Brain with up to four current rivals. Match setup can then change the lineup. Each new match creates fresh memory.
+A cycle alert requires two consecutive rotations of the lead among three species. A possible evolutionarily stable strategy (ESS) requires a failed invasion while an incumbent stays above 80% for five generation transitions. These are observational heuristics. Small samples, shifting opponents and the cutoff can all change the outcome.
+
+## Supporting modes
+
+![Arena with the scoreboard and match controls](docs/screenshots/arena.png)
+
+- **Arena** runs a full match. Match setup selects 2–5 brains and an unsigned 32-bit seed. Tanks have five health points and three reusable shots. Reflections can hit the owner. The last survivor wins. A timeout at 90 seconds with several survivors is a draw. Space pauses, M toggles the optional danger heatmap, 1–4 select 1× through 8× and F toggles fullscreen. Follow tracks living tanks. X-ray starts off.
+- **Replay** plays the Arena recording so far. Seek with the slider or move one tick with the arrow keys. A fresh direct replay link simulates a complete built-in match.
+- **Tournament** runs a round robin across 1–10 seeds. Elo starts at 1200, K is 24 and draws score half. Select a result to watch. For a headless league run `npm run tournament -- 3 1042`.
+- **Lab** lets a trusted local JavaScript strategy join a new population with **Enter ecosystem** or an Arena match with **Load & fight**.
+- **Learn** introduces the algorithms and the broadcast.
+
+## Brain API and genome
+
+A [Brain](src/brains/api.ts) supplies metadata and a synchronous `think(o, memory)` function. In Lab, write its body. Lab also supplies `helpers`.
 
 ```js
 const me = o.self
-const points = helpers.raycast(me, me.heading, o.maze.walls, 2, 500)
+const path = helpers.pathfind(o.maze, me, o.enemies[0])
+const goal = path[0] ?? o.enemies[0]
+const delta = Math.atan2(goal.y - me.y, goal.x - me.x) - me.heading
+const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
 memory.scans = (memory.scans ?? 0) + 1
 return {
-  action: { throttle: 0.55, turn: 0.3, fire: me.ammo > 0 },
-  thought: {
-    caption: "Sweep " + memory.scans,
-    overlays: [{ type: "ray", points }]
-  }
+  action: { throttle: 0.7, turn: turn / 0.378, fire: me.ammo > 0 },
+  thought: { caption: "", overlays: [] }
 }
 ```
 
-The [typed contract](src/brains/api.ts) is `think(o, memory) => Decision`. The Lab additionally injects `helpers`. Inputs are world coordinates with +x right, +y down and clockwise angles in radians from +x.
+- Observations include `tick`, `seed`, `duel`, `self`, living `enemies`, `bullets` and `maze`. Tanks expose id, position, heading, hp, ammo, cooldown and kills. Bullets include an owner, position, unit velocity `v`, age and bounce count. The maze is a 12 × 7 graph with 80-unit cells. Coordinates increase right and down. Angles increase clockwise from +x.
+- Memory is private to an individual and resets each match. Helpers include A* `pathfind(maze, start, goal)` and `raycast(start, angle, walls, bounces, length)`. Throttle and turn are clamped to [−1, 1]. Fire is boolean. Each decision lasts six 60 Hz ticks. The thought object remains part of the recording contract. The broadcast omits captions and plans.
+- Founders use the base policy unchanged. A mutant modifies the action with an aggression multiplier, optional ricochet search depth (0–3), a caution radius in world units and extra fire discipline in decision intervals. See [population.ts](src/ecology/population.ts). To add a built-in, export a Brain in `src/brains/`, register it in `registry.ts` and supply its icon in `src/ui/icons.ts`.
 
-- `o` contains `tick`, `seed`, `self`, living `enemies`, `bullets` and `maze`. Tanks expose id, x, y, heading, hp, ammo, cooldown in ticks and kills. Bullets have an owner, position, unit velocity vector v, age and bounce count.
-- `o.maze.links` is a graph of 12 × 7 cells, 80 units per side, numbered row by row from zero. Walls have endpoints a and b. `helpers.pathfind(o.maze, me, goal)` returns A* waypoint centres. `helpers.raycast(start, angle, walls, bounces, length)` returns a polyline.
-- `throttle` and `turn` are signed fractions from −1 to 1. `fire` is a boolean. Shots use the observed heading before steering. A decision lasts six ticks, with up to 0.378 radians of rotation.
-- Overlays accept `{type: "path" | "ray", points, faint?}`, `{type: "heat", cells: [{id, value}]}`, `{type: "target", at}` and `{type: "circle", at, radius}`. Use plain serializable data. Keep captions brief.
+**Run only trusted code.** Lab compiles with `new Function` in a worker. Code can access the network and worker-visible origin storage. Use a separate origin without sensitive data. Invalid decisions, throws and calls over 12 ms yield idle actions. A stalled Arena request times out after 150 ms. An ecology worker has a 10-second generation watchdog. These limits cannot isolate hostile code.
 
-**Run only trusted snippets.** Lab uses `new Function` in a local Web Worker. Code can make network requests and access worker-visible origin storage. A worker does not provide security isolation from the site. Use a separate origin without sensitive data. Compilation errors appear in the editor. Throws, invalid decisions or calls exceeding 12 ms yield idle actions. A 150 ms watchdog terminates a stuck worker. A restrictive Content Security Policy may disable dynamic compilation.
+## Reproducibility and links
 
-### Add a built-in
+Use **Share** to copy the starting configuration. A built-in season reproduces with the same engine version, runtime, seed and ordered shock timeline. Neither playback speed nor predictions affect the simulation. Lab code, scores, recordings and playheads stay local. Arbitrary JavaScript, timing guards and floating-point differences can affect fresh runs.
 
-1. Create a module in `src/brains/` exporting a `Brain` with a unique lowercase id, display name, colour, algorithm, description and synchronous think function. Start with [Cartographer](src/brains/cartographer.ts).
-2. Add it to `builtins` in [registry.ts](src/brains/registry.ts) and supply an icon in [icons.ts](src/ui/icons.ts). The first five entries form the default lineup. Tournament includes the entire registry of built-ins.
-3. Use seeded randomness and memory local to the match. Return fresh decisions. Exercise the strategy over multiple seeds and test the overlay against the decision that produced it.
+```text
+#mode=ecology&seed=7&gens=40&speed=fast&shock=ammo:3@10,openness:90@18
+#mode=arena&seed=42&brains=cartographer,banker,coward&speed=4&mind=0&follow=1
+```
 
-## Determinism and modules
+Ecology accepts 1–500 generations and `slow`, `normal` or `fast`. Shocks use `key:value@generation` and persist until changed. The keys are `ammo` (1–4), `life` (45–360 ticks), `openness` (0–100%), `timer` (5–18 seconds) and `selfHit` (0 or 1). The starting settings are two shots, a 240-tick lifetime, 65% openness, a ten-second limit and self-hits enabled. Duels have no teammates, so friendly fire controls reflected self-hits. Arena accepts ordered built-in ids, numeric speeds, `follow` and the legacy `mind` flag for X-ray. Additional modes are `replay`, `tournament`, `lab` and `learn`.
 
-The engine advances at 60 ticks per simulated second and thinks at 10 Hz. Scheduling, rendering and camera movement do not enter physics. A seed and **ordered** built-in lineup reproduce the same match for a given engine version and runtime. The action log preserves every tick, including held inputs and thoughts. Replay runs physics without executing any brains. Arbitrary JavaScript, timing guards, engine changes and floating-point differences between runtimes can change fresh simulations.
+Read `window.__tankflow` for a current snapshot. It includes `mode`, `generation`, `shares` keyed by species id, `events`, `tick`, `winner`, `state` and playback flags. In Ecosystem the tick and winner refer to the displayed clip. A null winner can indicate ongoing play or a draw. Treat snapshots as read-only.
 
-| Directory | Responsibility |
+## Module map
+
+| Path | Responsibility |
 | --- | --- |
-| [src/engine](src/engine/) | PRNG, maze, geometry, fixed steps, match log, replay, round robin |
-| [src/brains](src/brains/) | Observation and decision types, strategies, helpers, Lab compiler |
-| [src/render](src/render/) | Canvas, camera, overlays and DOM scoreboard |
-| [src/ui](src/ui/) | Layout, icons, Lab and tournament worker clients |
-| [src/main.ts](src/main.ts) | Clock, modes, controls, hash and inspection hooks |
-| [tests](tests/) | Determinism, physics, termination, strategies, Lab and league tests |
+| [src/ecology](src/ecology/) | Population, mutation, sampling, scores, selection, shocks, highlights and events |
+| [src/engine](src/engine/) | Seeded maze, physics, matches, replay and round robin |
+| [src/brains](src/brains/) | Policies, types, helpers and Lab compiler |
+| [src/ui](src/ui/) | Worker entry points, controls, SVG charts, reel, Lab and league |
+| [src/render](src/render/) | Canvas, camera, heatmap and scoreboard |
+| [src/main.ts](src/main.ts) | Navigation, clocks, hash and browser inspection |
+| [tests](tests/) | Ecology, engine, strategy, replay, Lab and tournament checks |
 
-Read [Architecture](docs/ARCHITECTURE.md) for the data flow and [Vision](docs/VISION.md) for the audience, uses and roadmap.
+See [Architecture](docs/ARCHITECTURE.md) for the data flow and [Vision](docs/VISION.md) for the intended audiences and roadmap.

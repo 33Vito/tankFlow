@@ -16,7 +16,7 @@ export const center = (id: number) => ({
 })
 export const cell = (p: Point) => Math.floor(p.y / CELL) * COLS + Math.floor(p.x / CELL)
 
-export function maze(seed: number): Maze {
+export function maze(seed: number, openness = 0.36): Maze {
   const rand = random(seed)
   const links: number[][] = Array.from({ length: COLS * ROWS }, () => [])
   const walls: Wall[] = []
@@ -40,7 +40,7 @@ export function maze(seed: number): Maze {
   const group = links.map((_, i) => i)
   while (edges.length) {
     const { i, j, w } = edges.splice(Math.floor(rand() * edges.length), 1)[0]
-    if (group[i] === group[j] && rand() > 0.36) walls.push(w)
+    if (group[i] === group[j] && rand() > openness) walls.push(w)
     else {
       const old = group[j]
       group.forEach((g, k) => {

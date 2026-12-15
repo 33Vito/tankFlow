@@ -1,30 +1,51 @@
 # Architecture
 
-The simulation has no DOM dependency. The same `Match` powers the live broadcast, the tournament worker, the Node CLI and the tests.
+The default view runs a sequence of deterministic population updates. A generation is the boundary for user input. A tick is the boundary for match physics. Both clocks can pause independently.
 
 ```text
-seed + ordered brain IDs
-  → initial state (maze, spawns, empty event log)
-  → observation per living brain → decision + thought
-  → per-tick recording → physics → updated state + impact events
-                             ↓
-                Canvas, captions, scoreboard
+hash + local controls → season controller → module worker
+                                             ↓
+   prior shares + generation seed + rules → pair schedule
+                                             ↓
+                               Match → actions + final HP
+                                             ↓
+           payoff matrix → fitness → selection → mutation → events
+                  ↓                              ↓
+         representative duels           population history
+                  ↓                              ↓
+         Replay → Canvas                SVG plots + feed
 ```
 
-## One simulated second
+## One generation
 
-1. `engine/rng.ts` supplies independent seeded streams. Randomized Kruskal builds a connected 12 × 7 graph. Extra openings add loops. Each closed edge has a corresponding axis-aligned segment.
-2. Every sixth tick, `Match` copies dynamic information from the same pre-move state for each strategy. The maze is shared and frozen. Each brain gets its own memory. A Lab worker receives a structured clone and returns a validated decision before the step proceeds.
-3. All 60 ticks append a decision array to the log. Consecutive held inputs share the same array. The physics step processes tanks in lineup order, fires on the observed heading, steers, and resolves circular contact with vehicles and wall segments.
-4. A moving shot consumes its travel distance in segments, reflecting at each wall. The predictor uses the same cast function. A swept segment checks each live tank, including the owner after a bounce. Hits produce time-stamped events. Expired and consumed shots release ammunition.
-5. The last survivor or tick 5400 ends the game. The renderer reads state and the current thought shapes. Effects derive from event age. The camera smooths in real time and has no influence on decisions.
+[ui/ecology.ts](../src/ui/ecology.ts) owns the immutable population snapshots, timeline, season record for upsets, prediction ledger and generation clock. It posts at most one job at a time. [ui/tournament.worker.ts](../src/ui/tournament.worker.ts) serves two protocols in separate worker instances. A league request streams round-robin results. A season request computes one generation and returns a single structured clone. Both use the same match implementation.
 
-## Time and playback
+The page commits only completed results. Opening a dialog, pausing or leaving the view cancels the pending timer and terminates any in-flight generation. Resuming recomputes from the last accepted snapshot. Choosing a forecast locks it before the job starts. A paused forecast or shock runs one step. The pace selector changes the wait between jobs. Normal mode fills the first few samples quickly, then allows time to read the results.
 
-`main.ts` accumulates elapsed animation time multiplied by speed and spends whole ticks. It caps catch-up after long frame stalls. Changing speed changes the number of steps drawn per frame. `Replay.seek` restores the nearest useful cached state and applies logged commands to the requested tick. Checkpoints are created lazily every 300 ticks. The thought at tick N belongs to the commands that produced tick N. A replay never needs the original JavaScript.
+The [ecology modules](../src/ecology/) have no DOM or worker dependency. Given a job and deterministic brain functions, they return plain data.
 
-## Work outside the main thread
+1. **Rules and randomness.** `index.ts` folds validated shocks through the requested generation in chronological order. Each value persists until replaced. Mulberry32 starts from the season seed XOR a fixed integer multiple of the generation index. This stream drives parent choice, genome changes, pair sampling and independent match seeds. Fresh match streams drive maze, spawns and stochastic policies.
+2. **Population.** `population.ts` represents an effectively infinite population by shares. One sample instantiates one individual with fresh memory. Founders reference built-ins or the loaded Lab policy. Every seventh generation, subject to an eight-species cap, a sampled lineage contributes a variant at 3.5%. Its base id identifies the policy. Its species id identifies its share, colour and replay label. Mirror opponents get a distinct in-match id.
+3. **Phenotype.** A mutant scales the base throttle, backs away inside the caution radius, can accept additional reflected opportunities and may lengthen the interval between shots. The genome belongs to the lineage. Match memory belongs to the individual.
+4. **Payoffs.** `payoff.ts` runs each ordered pair once and adds five draws with replacement from current shares. The total is `n² + 5`. Each off-diagonal game informs both cells with complementary scores. The row score is `0.5 + (own remaining HP − opponent remaining HP) / 4`. A mirror contributes its two perspectives equally. The heatmap displays rounded percentages. Full precision flows into selection.
+5. **Update.** Fitness is the matrix-vector product `f = Ax`. Compute `xᵢ′ = xᵢ fᵢ / (x·f)`, retaining shares for a zero mean. Mix `0.975 xᵢ′ + 0.025 / n`. Remove shares below 0.005. At age five, remove mutants at or below 0.035. Normalize survivors. The payoff table and fitness bars refer to entrants. The chart and genome table refer to survivors.
+6. **Events.** `events.ts` compares consecutive leaders and checks the last seven distinct consecutive leader runs for ABCABCA within the supplied history. The UI supplies up to 32 prior snapshots. A failed challenge and the same species above 80% across five transitions trigger a possible ESS. The detector also emits entries, successful and failed trials, extinctions and a new season record for share disadvantage overcome in a win. Shock events use the rule timeline.
+7. **Predictions.** The controller compares changes among pre-existing ids. Disappearing species end at zero. Ties follow population order. The selected probability and evenly divided remainder form a multiclass distribution. Sum squared differences from the one-hot outcome and average over submitted predictions. This state never enters the job.
 
-- Tournament runs a generator in a module worker. Each result includes its recording and a standings snapshot. The UI stores results in memory. The CLI consumes the generator directly.
-- Lab starts one worker per custom match. A synchronous function receives an observation, memory and helpers. The worker checks the result and elapsed time. The page terminates an unresponsive worker. This design is for trusted local experiments. Public submissions would need isolated execution, network restrictions and resource accounting.
-- The page never uploads a recording or embeds code in a share link. Static hosting needs no server-side simulation.
+## Matches and recordings
+
+[engine/match.ts](../src/engine/match.ts) creates a frozen 12 × 7 maze with randomized Kruskal and optional extra openings. Observations copy dynamic data from one pre-move state every sixth tick. Built-ins run synchronously. Each of the 60 ticks per second records commands, advances movement and resolves contacts. A swept segment handles reflected shots and impacts. The firing direction comes from the pre-steering heading. Spent and expired shots release capacity.
+
+Arena and league games use the full 90-second rules and five HP. Ecology passes a `Rules` object to a two-player match. Closer starts, two HP, a default ten-second limit and smaller Banker and Gambler search budgets keep generation time low. Shock settings govern ammo capacity, shot lifetime, extra openings, time limit and reflected self-hits. The policies retain their baseline assumptions about the environment. A timeout may have no match winner while still yielding unequal health scores.
+
+A normal recording carries seed, ordered ids and decision frames. Ecology transmits one action array per six-tick decision plus the exact tick count and rules. `recording()` expands those held inputs for [Replay](../src/engine/replay.ts). Seeking reconstructs the initial state with the recorded rules and applies commands from the nearest useful checkpoint. Checkpoints are created every 300 ticks. Playback never calls a brain.
+
+The worker chooses an illustrative duel for each pair and ranks the whole generation for its highlight. The ranking favours surprising outcomes, decisive reflections and distinct opponents, with health margin, hits and duration contributing. The UI holds the latest representative matrix, one clip per generation and the record upsets. Other match logs can be collected. The small reel runs at 2× and catches up between clips. The expanded player runs at 1× with manual seeking.
+
+## Rendering and boundaries
+
+- [ui/charts.ts](../src/ui/charts.ts) draws SVG stacked areas with shared cubic boundaries, interactive heatmap cells, fitness bars and a ternary trajectory. Barycentric coordinates use the same three species over their joint lifetime. The triangle keeps vertex order stable while those species exchange ranks. Shock markers share the history scale.
+- [render/draw.ts](../src/render/draw.ts) uses Canvas 2D for both players. The optional Arena heatmap derives only from current public positions. The camera and wall-clock animation accumulator never enter selection or physics.
+- [main.ts](../src/main.ts) selects the active mode, delegates the season hash and exposes `window.__tankflow`. The seed and timeline reproduce a built-in run within an engine version and runtime. Reloading starts at generation zero. Forecasts, recordings and Lab source remain in memory.
+- Lab uses `new Function` on trusted local input. Arena asks a dedicated worker for individual decisions. Ecology compiles the source inside its generation worker. Both validate replies and guard slow decisions. The page can terminate a stuck worker. Arbitrary code can still be nondeterministic, access origin resources or interfere with its worker. A public service would require separate isolation.
+- [tests/ecology.test.ts](../tests/ecology.test.ts) exercises selection, cyclic payoffs, mutation, event detection, shock parsing, prediction scoring, deterministic runs and replay fidelity. The other suites cover the shared engine, Lab validation, built-ins and league.

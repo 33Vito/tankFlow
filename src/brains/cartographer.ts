@@ -8,7 +8,7 @@ export const cartographer: Brain = {
   color: '#36e6ff',
   algorithm: 'A* pathfinding',
   description:
-    'The dotted route connects grid cells on a shortest path to the nearest rival. A* prioritizes distance travelled plus an estimate of distance left. Fast in corridors, predictable at corners.',
+    'Cartographer connects grid cells on a shortest path to the nearest rival. A* prioritizes distance travelled plus an estimate of distance left. Fast in corridors, predictable at corners.',
   think(o) {
     const { enemy, path, visible, aim } = hunt(o)
     return steer(

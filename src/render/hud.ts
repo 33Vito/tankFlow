@@ -1,5 +1,4 @@
 import { brain } from '../brains/registry.ts'
-import type { Decision } from '../brains/api.ts'
 import { HP, HZ } from '../engine/physics.ts'
 import type { State } from '../engine/physics.ts'
 import { icon } from '../ui/icons.ts'
@@ -8,7 +7,7 @@ import { $ } from '../ui/layout.ts'
 export const time = (tick: number) =>
   [Math.floor(tick / HZ / 60), Math.floor(tick / HZ) % 60].map((v) => String(v).padStart(2, '0')).join(':')
 
-export function hud(s: State, decisions: Decision[]) {
+export function hud(s: State) {
   $('time').textContent = time(s.tick)
   $('#alive').textContent = s.tanks.filter((t) => t.hp).length + ' / ' + s.tanks.length + ' alive'
   const roster = $('#brains')
@@ -20,21 +19,13 @@ export function hud(s: State, decisions: Decision[]) {
         const b = brain(id)
         return `<div class="row" style="--team:${b.color}" title="${b.algorithm}" data-brain="${id}">
         <div class="avatar">${icon(id)}</div><div class="info"><div class="name">${b.name}<span></span></div>
-        <div class="thought"></div></div></div>`
+        <div class="algorithm">${b.algorithm}</div></div></div>`
       })
       .join('')
   }
   s.tanks.forEach((t, i) => {
     const row = roster.children[i]
     row.classList.toggle('dead', !t.hp)
-    const thought = row.querySelector('.thought')!
-    const phrase = decisions[i].thought.caption
-    const caption = t.hp
-      ? t.id === 'custom'
-        ? phrase
-        : phrase.replace(/\b(cartographer|banker|coward|flocker|gambler|custom)\b/g, (id) => brain(id).name)
-      : 'Eliminated · ' + t.kills + (t.kills === 1 ? ' kill' : ' kills')
-    if (thought.textContent !== caption) thought.textContent = caption
     const hp = row.querySelector('span')!
     if (hp.dataset.hp !== String(t.hp)) {
       hp.dataset.hp = String(t.hp)
