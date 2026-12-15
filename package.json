@@ -1,0 +1,15 @@
+{
+  "name": "tankflow-mindfield",
+  "version": "0.1.0",
+  "description": "tankFlow: Mindfield — Glass-Box Algorithmic Tank Arena",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.js",
+    "sim": "node scripts/sim.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
