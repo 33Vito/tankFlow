@@ -107,9 +107,13 @@ describe('Determinism, overlay parity, and pure core guarantees', () => {
     assert.equal(replayed.ticks, original.ticks);
   });
 
-  it('contains zero DOM, window, Date.now, or Math.random references in src/', async () => {
-    const files = await collectJsFiles(SRC_DIR);
-    assert.ok(files.length >= 10, 'Expected source files under src/');
+  it('contains zero DOM, window, Date.now, or Math.random references in pure simulation dirs (core, strategies, tournament)', async () => {
+    const pureDirs = ['core', 'strategies', 'tournament'].map((d) => path.join(SRC_DIR, d));
+    const files = [];
+    for (const dir of pureDirs) {
+      files.push(...(await collectJsFiles(dir)));
+    }
+    assert.ok(files.length >= 10, 'Expected pure source files under src/core, src/strategies, src/tournament');
 
     const forbidden = [
       /\bMath\.random\s*\(/,

@@ -1,12 +1,45 @@
 /**
- * Compact MatchConfig <-> URL query string / JSON codec.
- * Zero DOM dependencies — uses standard URLSearchParams.
+ * Compact MatchConfig <-> URL hash / query string codec.
+ * Zero DOM dependencies — uses standard URL / URLSearchParams so it runs identically in Node and browsers.
  */
 
 import { DEFAULT_MAX_TICKS, DEFAULT_STORM_START_TICK, SIM_VERSION } from './constants.js';
 
 /**
- * Encode a MatchConfig into a deterministic URL query string (without leading '?').
+ * Extract raw parameter string from a bare query, ?query, #hash, #?query, or full URL.
+ * @param {unknown} input
+ * @returns {string}
+ */
+function extractParamString(input) {
+  if (typeof input !== 'string') return '';
+  let raw = input.trim();
+  if (!raw) return '';
+
+  // Handle full URLs (http://..., https://..., file://...)
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.hash && parsed.hash.length > 1) {
+        raw = parsed.hash;
+      } else if (parsed.search && parsed.search.length > 1) {
+        raw = parsed.search;
+      } else {
+        return '';
+      }
+    } catch {
+      // Fall through to raw string stripping
+    }
+  }
+
+  // Strip leading '#' and/or '?' prefixes (e.g. '#?seed=...' or '#seed=...' or '?seed=...')
+  while (raw.startsWith('#') || raw.startsWith('?')) {
+    raw = raw.slice(1);
+  }
+  return raw;
+}
+
+/**
+ * Encode a MatchConfig into a deterministic URL parameter string (without leading '?' or '#').
  * @param {{
  *   seed?: string | number,
  *   mapId?: string,
@@ -59,11 +92,51 @@ export function encodeMatchConfig(config) {
 }
 
 /**
- * Decode a URL query string into a MatchConfig object.
- * @param {string} queryString
+ * Encode a MatchConfig into a URL hash fragment (with leading '#').
+ * @param {Parameters<typeof encodeMatchConfig>[0]} config
+ * @returns {string}
  */
-export function decodeMatchConfig(queryString) {
-  const raw = queryString.startsWith('?') ? queryString.slice(1) : queryString;
+export function encodeReplayHash(config) {
+  return `#${encodeMatchConfig(config)}`;
+}
+
+/**
+ * Build a full shareable replay URL from a base URL and MatchConfig using the URL hash.
+ * @param {string} baseUrl
+ * @param {Parameters<typeof encodeMatchConfig>[0]} config
+ * @returns {string}
+ */
+export function buildReplayUrl(baseUrl, config) {
+  const hash = encodeReplayHash(config);
+  try {
+    const parsed = new URL(baseUrl);
+    parsed.search = '';
+    parsed.hash = hash;
+    return parsed.toString();
+  } catch {
+    const clean = String(baseUrl || '').split('#')[0].split('?')[0];
+    return `${clean}${hash}`;
+  }
+}
+
+/**
+ * Return true if the input hash/query/URL contains explicit replay parameters.
+ * @param {unknown} input
+ * @returns {boolean}
+ */
+export function hasReplayParams(input) {
+  const raw = extractParamString(input);
+  if (!raw) return false;
+  const params = new URLSearchParams(raw);
+  return params.has('seed') || params.has('map') || params.has('bots');
+}
+
+/**
+ * Decode a URL query string, hash fragment, or full URL into a MatchConfig object.
+ * @param {string} queryOrHash
+ */
+export function decodeMatchConfig(queryOrHash) {
+  const raw = extractParamString(queryOrHash);
   const params = new URLSearchParams(raw);
 
   /** @type {Record<string, any>} */
@@ -74,23 +147,30 @@ export function decodeMatchConfig(queryString) {
   };
 
   const fogParam = params.get('fog');
-  if (fogParam !== null) {
+  if (fogParam !== null && fogParam !== '') {
     const n = Number(fogParam);
-    config.fogRadius = n > 0 ? n : Infinity;
+    if (Number.isFinite(n)) {
+      config.fogRadius = n > 0 ? n : Infinity;
+    }
   }
 
   const rotParam = params.get('rot');
-  if (rotParam !== null && Number.isFinite(Number(rotParam))) {
+  if (rotParam !== null && rotParam !== '' && Number.isFinite(Number(rotParam))) {
     config.spawnRotation = Math.trunc(Number(rotParam));
   }
 
   const maxTicksParam = params.get('maxTicks');
-  if (maxTicksParam !== null && Number(maxTicksParam) > 0) {
+  if (maxTicksParam !== null && Number.isFinite(Number(maxTicksParam)) && Number(maxTicksParam) > 0) {
     config.maxTicks = Math.trunc(Number(maxTicksParam));
   }
 
   const stormStartParam = params.get('stormStart');
-  if (stormStartParam !== null && Number(stormStartParam) >= 0) {
+  if (
+    stormStartParam !== null &&
+    stormStartParam !== '' &&
+    Number.isFinite(Number(stormStartParam)) &&
+    Number(stormStartParam) >= 0
+  ) {
     config.stormStartTick = Math.trunc(Number(stormStartParam));
   }
 
@@ -101,11 +181,22 @@ export function decodeMatchConfig(queryString) {
 
   const botsParam = params.get('bots');
   if (botsParam) {
-    config.entrants = botsParam
+    const list = botsParam
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    if (list.length > 0) {
+      config.entrants = list;
+    }
   }
 
   return config;
+}
+
+/**
+ * Alias for decodeMatchConfig tailored for URL hash fragments (#seed=...&map=...&bots=...).
+ * @param {string} hashOrUrl
+ */
+export function decodeReplayHash(hashOrUrl) {
+  return decodeMatchConfig(hashOrUrl);
 }

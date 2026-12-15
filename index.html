@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tankFlow: Mindfield — Glass-Box Algorithmic Tank Arena</title>
+  <meta
+    name="description"
+    content="Glass-box algorithmic tank combat arena. Watch A*, Potential Fields, Monte Carlo Rollouts, Bayesian Inference, Greedy Reflex, and Minimax clash with live Mind-Ray thought overlays."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070c18'/%3E%3Crect x='12' y='16' width='40' height='32' rx='8' fill='%23111d34' stroke='%2306b6d4' stroke-width='3'/%3E%3Ccircle cx='30' cy='32' r='10' fill='%230b1324' stroke='%23e879f9' stroke-width='3'/%3E%3Crect x='36' y='29' width='20' height='6' rx='3' fill='%2306b6d4'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./src/ui/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Tactical Broadcast Bar -->
+    <header class="topbar">
+      <div class="topbar-row topbar-primary">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div class="brand-text">
+            <span class="brand-title">tankFlow</span>
+            <span class="brand-sub">MINDFIELD</span>
+          </div>
+          <span class="brand-tag">GLASS-BOX ARENA</span>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Primary views">
+          <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab-target="arena">
+            Live Arena
+          </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab-target="tournament">
+            Tournament
+          </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab-target="brains">
+            Brain Lab
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="copy-link-btn" class="btn btn-accent">
+            Copy Replay Link
+          </button>
+        </div>
+      </div>
+
+      <!-- Match Seed / Map / Fog / Roster Config Bar -->
+      <div class="topbar-row config-bar">
+        <div class="control-group">
+          <label class="control-label" for="map-select">Map</label>
+          <select id="map-select" class="input-ctrl"></select>
+        </div>
+
+        <div class="control-group control-seed">
+          <label class="control-label" for="seed-input">Seed</label>
+          <div class="seed-combo">
+            <input
+              id="seed-input"
+              type="text"
+              class="input-ctrl mono"
+              value="mindfield-42"
+              placeholder="Enter deterministic seed..."
+              spellcheck="false"
+            />
+            <button type="button" id="random-seed-btn" class="btn btn-ghost btn-icon" title="Generate random seed">
+              ↻
+            </button>
+            <button type="button" id="apply-match-btn" class="btn btn-primary">
+              Launch
+            </button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="fog-select">Fog</label>
+          <select id="fog-select" class="input-ctrl">
+            <option value="default">Map Default</option>
+            <option value="off">Off (Full Sight)</option>
+            <option value="280">Radar 280px</option>
+            <option value="200">Dense 200px</option>
+          </select>
+        </div>
+
+        <div class="control-group roster-anchor">
+          <button type="button" id="roster-toggle-btn" class="btn btn-ghost">
+            Roster (6)
+          </button>
+          <div id="roster-popover" class="roster-popover" hidden>
+            <div class="roster-popover-head">
+              <span>Active Fighters (2–6)</span>
+              <button type="button" id="roster-all-btn" class="mini-btn">Select All</button>
+            </div>
+            <div id="roster-checkboxes" class="roster-checkboxes"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: LIVE ARENA -->
+    <main class="main-content" data-tab-panel="arena">
+      <div class="arena-layout">
+        <!-- Left/Center Broadcast Stage -->
+        <section class="stage-column">
+          <!-- Match Telemetry Strip -->
+          <div class="stage-telemetry">
+            <span id="status-map" class="telemetry-pill telemetry-map">Crossfire Pillars • mindfield-42</span>
+            <div class="telemetry-right">
+              <span id="status-clock" class="telemetry-pill mono">0.0s / 60.0s (T0)</span>
+              <span id="status-alive" class="telemetry-pill telemetry-alive">6/6 ALIVE</span>
+              <span id="status-hash" class="telemetry-pill mono telemetry-hash">#0000000000</span>
+            </div>
+          </div>
+
+          <!-- Neon Canvas Viewport -->
+          <div class="canvas-frame">
+            <canvas
+              id="arena-canvas"
+              width="960"
+              height="640"
+              aria-label="tankFlow: Mindfield live combat arena"
+            ></canvas>
+            <div class="canvas-corner-hint">Click any tank to spotlight its Mind-Ray • Keys 1–6 toggle • Space play/pause</div>
+          </div>
+
+          <!-- Mind-Ray Per-Brain Overlay Controls -->
+          <div class="panel-card mindray-bar">
+            <div class="mindray-head">
+              <div class="mindray-title">
+                <span class="pulse-dot"></span>
+                <span>MIND-RAY X-RAY OVERLAYS</span>
+              </div>
+              <div class="mindray-presets">
+                <button type="button" id="mr-all-btn" class="mini-btn">All Rays</button>
+                <button type="button" id="mr-none-btn" class="mini-btn">Clean</button>
+                <button type="button" id="mr-labels-btn" class="mini-btn is-active">Intents: ON</button>
+              </div>
+            </div>
+            <div id="mindray-toggles" class="mindray-toggles"></div>
+          </div>
+
+          <!-- Playback Controls & Timeline Scrubber -->
+          <div class="panel-card playback-deck">
+            <div class="playback-controls-row">
+              <div class="transport-group">
+                <button type="button" id="play-pause-btn" class="btn btn-primary">❚❚ Pause</button>
+                <button type="button" id="step-back-btn" class="btn btn-ghost" title="Step back 1 tick (,)">−1</button>
+                <button type="button" id="step-fwd-btn" class="btn btn-ghost" title="Step forward 1 tick (.)">+1</button>
+                <button type="button" id="restart-btn" class="btn btn-ghost" title="Restart match (R)">↺ Restart</button>
+                <button type="button" id="fast-sim-btn" class="btn btn-ghost" title="Simulate rest of match into timeline cache">
+                  ⚡ Full Timeline
+                </button>
+              </div>
+              <div id="speed-group" class="speed-group" aria-label="Playback speed"></div>
+            </div>
+
+            <div class="scrubber-section">
+              <div class="scrubber-track-wrap">
+                <div class="scrubber-rail">
+                  <div id="timeline-buffered" class="scrubber-buffered"></div>
+                  <div id="timeline-fill" class="scrubber-fill"></div>
+                  <div id="timeline-storm-mark" class="scrubber-storm-mark" title="Storm starts"></div>
+                </div>
+                <div id="timeline-pins" class="scrubber-pins"></div>
+                <input
+                  id="timeline-slider"
+                  type="range"
+                  min="0"
+                  max="1800"
+                  step="1"
+                  value="0"
+                  aria-label="Match timeline scrubber"
+                />
+              </div>
+              <span id="timeline-time" class="scrubber-time mono">0.0s / 60.0s</span>
+            </div>
+          </div>
+
+          <!-- Auto-Commentary Broadcast Ticker -->
+          <div class="panel-card commentary-card">
+            <div class="commentary-ticker">
+              <span class="ticker-tag">PLAY-BY-PLAY</span>
+              <div id="commentary-headline" class="commentary-headline"></div>
+            </div>
+            <div id="commentary-feed" class="commentary-feed" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- Right Broadcast Sidebar -->
+        <aside class="sidebar-column">
+          <!-- Live Scoreboard -->
+          <section class="panel-card scoreboard-card">
+            <div class="card-header">
+              <h2>LIVE SCOREBOARD</h2>
+              <span id="scoreboard-alive-pill" class="badge-pill">6/6 ALIVE</span>
+            </div>
+            <div id="scoreboard-list" class="scoreboard-list"></div>
+          </section>
+
+          <!-- Educational Explainer Panel -->
+          <section class="panel-card explainer-card">
+            <div class="card-header">
+              <h2>HOW THIS BRAIN THINKS</h2>
+              <span class="badge-pill badge-edu">CS LAB</span>
+            </div>
+            <div id="explainer-tabs" class="explainer-tabs"></div>
+            <div id="explainer-body" class="explainer-body"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <!-- TAB 2: HEADLESS TOURNAMENT & ELO LADDER -->
+    <section class="main-content" data-tab-panel="tournament" hidden>
+      <div class="tournament-layout">
+        <div class="panel-card tourney-controls-card">
+          <div class="card-header">
+            <h2>HEADLESS TOURNAMENT RUNNER</h2>
+            <span class="badge-pill">CHUNKED • ZERO-SUM ELO</span>
+          </div>
+          <p class="tourney-intro">
+            Runs deterministic multi-seed FFA circuits or mirrored 1v1 round-robins directly in your browser using the pure simulation core. Click any match, upset, or matrix cell to launch its exact replay in the Live Arena.
+          </p>
+
+          <div class="tourney-form-grid">
+            <div class="control-group">
+              <label class="control-label" for="tourney-format">Format</label>
+              <select id="tourney-format" class="input-ctrl">
+                <option value="ffa">Multi-Seed FFA Circuit</option>
+                <option value="duel">1v1 Round-Robin Matrix</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label class="control-label" id="tourney-seeds-label" for="tourney-seeds">Seeds</label>
+              <input id="tourney-seeds" type="number" class="input-ctrl mono" value="16" min="1" max="80" />
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="tourney-prefix">Seed Prefix</label>
+              <input id="tourney-prefix" type="text" class="input-ctrl mono" value="mindfield-ffa" />
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="tourney-map">Map Suite</label>
+              <select id="tourney-map" class="input-ctrl"></select>
+            </div>
+          </div>
+
+          <div class="tourney-roster-bar">
+            <span class="control-label">Entrants</span>
+            <div id="tourney-roster" class="tourney-roster-chips"></div>
+          </div>
+
+          <div class="tourney-run-row">
+            <div class="tourney-btn-group">
+              <button type="button" id="tourney-run-btn" class="btn btn-primary">▶ Run Tournament</button>
+              <button type="button" id="tourney-stop-btn" class="btn btn-danger" disabled>■ Stop</button>
+            </div>
+            <div class="tourney-progress-wrap">
+              <div class="tourney-progress-head">
+                <span id="tourney-status-text">Ready — click Run Tournament to benchmark all 6 brains.</span>
+              </div>
+              <div class="progress-rail">
+                <div id="tourney-progress-fill" class="progress-fill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="tourney-meta-pills" class="tourney-meta-pills"></div>
+        </div>
+
+        <!-- Spotlight Highlight Cards -->
+        <div id="tourney-highlights" class="tourney-highlights">
+          <div class="highlight-card">
+            <div class="hl-kicker">Current Leader</div>
+            <div class="hl-value">—</div>
+            <div class="hl-sub">Run a tournament to compute Elo standings</div>
+          </div>
+          <div class="highlight-card">
+            <div class="hl-kicker">Biggest Upset</div>
+            <div class="hl-value">—</div>
+            <div class="hl-sub">One-click replay appears here</div>
+          </div>
+          <div class="highlight-card">
+            <div class="hl-kicker">Fastest First Blood</div>
+            <div class="hl-value">—</div>
+            <div class="hl-sub">Fastest lethal opening across all seeds</div>
+          </div>
+        </div>
+
+        <!-- Elo Leaderboard Table -->
+        <div class="panel-card">
+          <div class="card-header">
+            <h2>ELO LEADERBOARD</h2>
+            <span class="badge-pill">BASE 1200 • K=32</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Brain</th>
+                  <th>Elo</th>
+                  <th>Record</th>
+                  <th>Win %</th>
+                  <th>Avg Rk</th>
+                  <th>Kills</th>
+                  <th>K/D</th>
+                  <th>Acc %</th>
+                  <th>Avg Surv</th>
+                </tr>
+              </thead>
+              <tbody id="tourney-leaderboard-body">
+                <tr>
+                  <td colspan="10" class="empty-cell">No tournament matches run yet. Press <strong>Run Tournament</strong> above.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 1v1 Pairwise Matrix (shown only in 1v1 mode) -->
+        <div id="tourney-matrix-wrap" class="panel-card" hidden>
+          <div class="card-header">
+            <h2>1v1 PAIRWISE MATCHUP MATRIX</h2>
+            <span class="badge-pill">CLICK ANY CELL TO REPLAY</span>
+          </div>
+          <div class="table-scroll">
+            <table id="tourney-matrix-grid" class="matrix-table"></table>
+          </div>
+        </div>
+
+        <!-- Match History Feed -->
+        <div class="panel-card">
+          <div class="card-header">
+            <h2>MATCH ARCHIVE (CLICK TO REPLAY)</h2>
+            <span class="badge-pill">BIT-IDENTICAL SEEDS</span>
+          </div>
+          <div class="table-scroll matches-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Map</th>
+                  <th>Seed</th>
+                  <th>Format</th>
+                  <th>Winner</th>
+                  <th>Duration</th>
+                  <th>Upset</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="tourney-matches-body">
+                <tr>
+                  <td colspan="8" class="empty-cell">Completed matches will appear here for instant Arena replay.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BRAIN LAB (EDUCATIONAL GUIDE) -->
+    <section class="main-content" data-tab-panel="brains" hidden>
+      <div class="brain-lab-intro panel-card">
+        <div>
+          <h2>ALGORITHMIC MARTIAL ARTS — THE SIX MIND-RAY BRAINS</h2>
+          <p>
+            Every tank in <strong>tankFlow: Mindfield</strong> shares identical hardware: 100 HP, 145 px/s top speed, 420 px/s shells, 5 ammo slots, and identical cooldowns. The only difference is the computer science paradigm steering the chassis — projected live on the battlefield via Mind-Ray overlays.
+          </p>
+        </div>
+      </div>
+      <div id="brain-lab-grid" class="brain-lab-grid"></div>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>
