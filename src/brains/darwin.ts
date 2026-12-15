@@ -1,6 +1,7 @@
 import { angleTo, dist, type Vec } from '../engine/geometry';
 import type { BrainFactory, Observation, TankView, ThoughtOption } from '../engine/types';
 import { aimToward, driveTo, followPath, hasLos, incomingThreat, leadPoint, nearest, planPath, steerToward, zoneCenter, zonePressure } from './kit';
+import { DMath } from '../engine/dmath';
 
 /** Every gene lives in [0, 1] and is decoded into a behaviour weight. */
 export const GENES = [
@@ -23,12 +24,12 @@ export type Genome = number[];
 
 /**
  * Champion genome produced offline with `npm run evolve -- --gens 20`
- * (gauntlet: Vendetta, Sentinel, Oracle, Ariadne; generation 7, best on
- * held-out maps). Note what evolution found: zero aggression, maximum range,
- * strong dodge reflex, and almost no aim lead (leading shots doesn't pay
- * against opponents that keep dodging).
+ * (seed 2026; gauntlet: Vendetta, Sentinel, Oracle, Ariadne; generation 18,
+ * best fitness on held-out maps). What evolution found: zero aggression yet
+ * point-blank range, near-maximal strafing and dodge reflex, and little
+ * interest in repair kits. It wins by circling, not by chasing.
  */
-export const CHAMPION_GENOME: Genome = [0.0, 1.0, 0.37, 0.8, 0.85, 0.93, 0.47, 0.97, 0.01, 0.86, 1.0, 0.88];
+export const CHAMPION_GENOME: Genome = [0.0, 0.01, 0.65, 0.96, 0.88, 0.1, 0.49, 0.64, 0.4, 0.38, 0.84, 0.9];
 
 export function decode(genome: Genome): Record<GeneKey, number> {
   const g = Object.fromEntries(GENES.map((gene, i) => [gene.key, Math.min(1, Math.max(0, genome[i] ?? 0.5))])) as Record<GeneKey, number>;
@@ -140,7 +141,7 @@ export const Darwin: BrainFactory<DarwinParams> = {
         }
 
         const aimPt = target ? leadPoint(obs, target, g.lead * 1.2) : undefined;
-        const fire = !!target && los && Math.abs(angleDiffTo(self, aimPt!)) < Math.atan2(obs.config.tank.radius * fireTolerance, Math.max(0.5, d));
+        const fire = !!target && los && Math.abs(angleDiffTo(self, aimPt!)) < DMath.atan2(obs.config.tank.radius * fireTolerance, Math.max(0.5, d));
         const options: ThoughtOption[] = (Object.keys(utilities) as Behaviour[]).map((b) => ({ label: b, score: utilities[b], chosen: b === choice }));
         return {
           action: { ...steer, aim: aimPt ? aimToward(obs, angleTo(self, aimPt)) : 0, fire },

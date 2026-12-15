@@ -1,6 +1,7 @@
 import { angleTo, dist, type Vec } from '../engine/geometry';
 import type { BrainFactory, Observation, TankView } from '../engine/types';
 import { aimToward, driveTo, followPath, fmt, hasLos, incomingThreat, leadPoint, nearest, onTarget, planPath, steerToward, zoneCenter, zonePressure } from './kit';
+import { DMath } from '../engine/dmath';
 
 type State = 'PATROL' | 'HUNT' | 'ENGAGE' | 'EVADE' | 'RETREAT';
 const STATES: State[] = ['PATROL', 'HUNT', 'ENGAGE', 'EVADE', 'RETREAT'];
@@ -126,7 +127,7 @@ export const Sentinel: BrainFactory = {
         }
         const fire = !!target && !!engageAim && onTarget(obs, engageAim);
         return {
-          action: { ...steer, aim: aimToward(obs, angleTo(self, aimPt ?? path?.[0] ?? { x: self.x + Math.cos(self.heading), y: self.y + Math.sin(self.heading) })), fire },
+          action: { ...steer, aim: aimToward(obs, angleTo(self, aimPt ?? path?.[0] ?? { x: self.x + DMath.cos(self.heading), y: self.y + DMath.sin(self.heading) })), fire },
           thought: {
             intent,
             state,

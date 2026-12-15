@@ -38,11 +38,14 @@ export class Rng {
     return items[Math.floor(this.next() * items.length)];
   }
 
-  /** Approximately normal (mean 0, sd 1) via Box-Muller. */
+  /**
+   * Approximately normal (mean 0, sd 1): Irwin-Hall sum of 12 uniforms.
+   * Uses only + and -, so it is bit-identical in every JS engine.
+   */
   gaussian(): number {
-    const u = Math.max(this.next(), 1e-12);
-    const v = this.next();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    let s = 0;
+    for (let i = 0; i < 12; i++) s += this.next();
+    return s - 6;
   }
 
   /** Derive an independent child stream. */

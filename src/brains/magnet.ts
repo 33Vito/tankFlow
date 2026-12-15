@@ -2,6 +2,7 @@ import { isWall } from '../engine/arena';
 import { angleOf, angleTo, dist, len, norm, type Vec } from '../engine/geometry';
 import type { BrainFactory, ThoughtVector } from '../engine/types';
 import { aimToward, hasLos, incomingThreat, leadPoint, nearest, onTarget, steerToward } from './kit';
+import { DMath } from '../engine/dmath';
 
 /**
  * Magnet: artificial potential fields.
@@ -56,7 +57,7 @@ export const Magnet: BrainFactory = {
             if (!isWall(obs.map, c, r)) continue;
             const nx = Math.max(c, Math.min(self.x, c + 1));
             const ny = Math.max(r, Math.min(self.y, r + 1));
-            const d = Math.max(0.05, Math.hypot(self.x - nx, self.y - ny) - obs.config.tank.radius);
+            const d = Math.max(0.05, DMath.hypot(self.x - nx, self.y - ny) - obs.config.tank.radius);
             if (d > 1.2) continue;
             const m = Math.min(1.5, 0.06 / (d * d));
             const dir = norm({ x: self.x - nx, y: self.y - ny });
@@ -70,7 +71,7 @@ export const Magnet: BrainFactory = {
         const threat = incomingThreat(obs, 24);
         if (threat) {
           const m = 2 * (1 - threat.eta / 24) + 0.5;
-          addForce({ x: Math.cos(threat.dodgeAngle) * m, y: Math.sin(threat.dodgeAngle) * m }, 'dodge: shell', '#ef4444');
+          addForce({ x: DMath.cos(threat.dodgeAngle) * m, y: DMath.sin(threat.dodgeAngle) * m }, 'dodge: shell', '#ef4444');
         }
 
         // 4. Other tanks: personal space.
@@ -111,7 +112,7 @@ export const Magnet: BrainFactory = {
           wanderUntil = obs.tick + 45;
           orbitSign = -orbitSign;
         }
-        if (obs.tick < wanderUntil) addForce({ x: Math.cos(wanderAngle) * 1.2, y: Math.sin(wanderAngle) * 1.2 }, 'wander (escape minimum)', '#22d3ee');
+        if (obs.tick < wanderUntil) addForce({ x: DMath.cos(wanderAngle) * 1.2, y: DMath.sin(wanderAngle) * 1.2 }, 'wander (escape minimum)', '#22d3ee');
 
         const sum = forces.reduce((a, f) => ({ x: a.x + f.dx, y: a.y + f.dy }), { x: 0, y: 0 });
         const mag = len(sum);
@@ -119,7 +120,7 @@ export const Magnet: BrainFactory = {
         forces.push({ dx: sum.x, dy: sum.y, label: 'resultant', color: '#ffffff' });
 
         const aimPt = target ? (los ? leadPoint(obs, target) : target) : undefined;
-        const top = [...forces.slice(0, -1)].sort((a, b) => Math.hypot(b.dx, b.dy) - Math.hypot(a.dx, a.dy)).slice(0, 2);
+        const top = [...forces.slice(0, -1)].sort((a, b) => DMath.hypot(b.dx, b.dy) - DMath.hypot(a.dx, a.dy)).slice(0, 2);
         const intent = stuck
           ? 'Forces cancel out: stuck in a local minimum. Wandering to escape.'
           : top.length

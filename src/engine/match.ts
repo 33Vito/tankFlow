@@ -20,6 +20,7 @@ import type {
   Thought,
   ZoneView,
 } from './types';
+import { DMath } from './dmath';
 
 export interface MatchSetup {
   seed: number;
@@ -128,7 +129,7 @@ export class Match {
     const { cols, rows, zone } = this.config;
     const cx = cols / 2;
     const cy = rows / 2;
-    const maxR = Math.hypot(cx, cy);
+    const maxR = DMath.hypot(cx, cy);
     if (!zone.enabled || this.tick < zone.startTick) return { cx, cy, radius: maxR, shrinking: false };
     const t = clamp((this.tick - zone.startTick) / Math.max(1, zone.endTick - zone.startTick), 0, 1);
     return { cx, cy, radius: maxR + (zone.minRadius - maxR) * t, shrinking: true };
@@ -226,8 +227,8 @@ export class Match {
       t.turret = wrapAngle(t.turret + a.aim * tank.turretTurnRate);
       t.heading = wrapAngle(t.heading + a.turn * tank.turnRate);
       const speed = a.move * tank.maxSpeed;
-      const dx = Math.cos(t.heading) * speed;
-      const dy = Math.sin(t.heading) * speed;
+      const dx = DMath.cos(t.heading) * speed;
+      const dy = DMath.sin(t.heading) * speed;
       const ox = t.x;
       const oy = t.y;
       // Axis-separated movement: slide along walls instead of sticking.
@@ -235,7 +236,7 @@ export class Match {
       if (dy !== 0 && this.free(t, t.x, t.y + dy)) t.y += dy;
       t.vx = t.x - ox;
       t.vy = t.y - oy;
-      t.stats.distance += Math.hypot(t.vx, t.vy);
+      t.stats.distance += DMath.hypot(t.vx, t.vy);
     }
   }
 
@@ -244,9 +245,9 @@ export class Match {
     if (circleHitsWall(this.map, x, y, r)) return false;
     for (const o of this.tanks) {
       if (o === t || !o.alive) continue;
-      const d2 = (o.x - x) ** 2 + (o.y - y) ** 2;
+      const d2 = (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y);
       // Allow moves that increase separation even if already overlapping.
-      if (d2 < (2 * r) ** 2 && d2 < (o.x - t.x) ** 2 + (o.y - t.y) ** 2) return false;
+      if (d2 < 4 * r * r && d2 < (o.x - t.x) * (o.x - t.x) + (o.y - t.y) * (o.y - t.y)) return false;
     }
     return true;
   }
@@ -260,8 +261,8 @@ export class Match {
       t.cooldown = tank.fireCooldown;
       t.stats.shots++;
       const muzzle = tank.radius + 0.12;
-      const bx = t.x + Math.cos(t.turret) * muzzle;
-      const by = t.y + Math.sin(t.turret) * muzzle;
+      const bx = t.x + DMath.cos(t.turret) * muzzle;
+      const by = t.y + DMath.sin(t.turret) * muzzle;
       const id = this.nextBulletId++;
       this.emit({ type: 'shot', tick: this.tick, tank: t.id, bullet: id });
       if (isWallAt(this.map, bx, by)) continue; // muzzle inside a wall: shell is wasted
@@ -270,8 +271,8 @@ export class Match {
         owner: t.id,
         x: bx,
         y: by,
-        vx: Math.cos(t.turret) * bullet.speed,
-        vy: Math.sin(t.turret) * bullet.speed,
+        vx: DMath.cos(t.turret) * bullet.speed,
+        vy: DMath.sin(t.turret) * bullet.speed,
         life: bullet.life,
         closest: new Map(),
       });
@@ -294,7 +295,7 @@ export class Match {
         }
         for (const t of this.tanks) {
           if (!t.alive || t.id === b.owner) continue;
-          const d = Math.hypot(t.x - b.x, t.y - b.y);
+          const d = DMath.hypot(t.x - b.x, t.y - b.y);
           const prev = b.closest.get(t.id);
           if (prev === undefined || d < prev) b.closest.set(t.id, d);
           if (d < hitR) {
@@ -344,7 +345,7 @@ export class Match {
     const { pickup, tank } = this.config;
     for (const t of this.tanks) {
       if (!t.alive || t.hp >= tank.maxHp) continue;
-      const idx = this.pickups.findIndex((p) => Math.hypot(p.x - t.x, p.y - t.y) < pickup.radius + tank.radius);
+      const idx = this.pickups.findIndex((p) => DMath.hypot(p.x - t.x, p.y - t.y) < pickup.radius + tank.radius);
       if (idx < 0) continue;
       const healed = Math.min(pickup.heal, tank.maxHp - t.hp);
       t.hp += healed;
@@ -364,9 +365,9 @@ export class Match {
       if (this.map.walls[r * this.map.cols + c]) continue;
       const x = c + 0.5;
       const y = r + 0.5;
-      if (Math.hypot(x - zone.cx, y - zone.cy) > zone.radius - 1) continue;
-      if (this.tanks.some((t) => t.alive && Math.hypot(t.x - x, t.y - y) < 3)) continue;
-      if (this.pickups.some((p) => Math.hypot(p.x - x, p.y - y) < 3)) continue;
+      if (DMath.hypot(x - zone.cx, y - zone.cy) > zone.radius - 1) continue;
+      if (this.tanks.some((t) => t.alive && DMath.hypot(t.x - x, t.y - y) < 3)) continue;
+      if (this.pickups.some((p) => DMath.hypot(p.x - x, p.y - y) < 3)) continue;
       const id = this.nextPickupId++;
       this.pickups.push({ id, x, y });
       this.emit({ type: 'pickupSpawn', tick: this.tick, pickup: id, x, y });
@@ -380,7 +381,7 @@ export class Match {
     if (this.tick === zone.startTick) this.emit({ type: 'zoneStart', tick: this.tick });
     const z = this.zone();
     for (const t of this.tanks) {
-      if (t.alive && Math.hypot(t.x - z.cx, t.y - z.cy) > z.radius) this.damage(t, zone.damagePerTick, null);
+      if (t.alive && DMath.hypot(t.x - z.cx, t.y - z.cy) > z.radius) this.damage(t, zone.damagePerTick, null);
     }
   }
 

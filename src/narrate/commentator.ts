@@ -1,6 +1,7 @@
 import { lineOfSight } from '../engine/arena';
 import { mixSeed, Rng } from '../engine/rng';
 import type { ArenaMap, BrainLessons, Frame, MatchResult, Thought } from '../engine/types';
+import { DMath } from '../engine/dmath';
 
 export interface TankMeta {
   name: string;
@@ -148,7 +149,7 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
       for (const t of f.tanks) {
         const p = past.tanks[t.id];
         if (!t.alive || !p.alive || f.tick - lastStuckSay[t.id] < 450) continue;
-        if (Math.hypot(t.x - p.x, t.y - p.y) > 0.4) continue;
+        if (DMath.hypot(t.x - p.x, t.y - p.y) > 0.4) continue;
         const enemyVisible = f.tanks.some((o) => o.alive && o.id !== t.id && lineOfSight(map, t.x, t.y, o.x, o.y));
         if (enemyVisible) continue; // holding a firing position is not "stuck"
         lastStuckSay[t.id] = f.tick;

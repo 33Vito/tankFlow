@@ -190,7 +190,7 @@ export function diversity(pop: Genome[]): number {
   let total = 0;
   for (let i = 0; i < pop[0].length; i++) {
     const mean = pop.reduce((a, g) => a + g[i], 0) / pop.length;
-    total += Math.sqrt(pop.reduce((a, g) => a + (g[i] - mean) ** 2, 0) / pop.length);
+    total += Math.sqrt(pop.reduce((a, g) => a + (g[i] - mean) * (g[i] - mean), 0) / pop.length);
   }
   return total / pop[0].length;
 }

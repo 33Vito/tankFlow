@@ -7,6 +7,7 @@ import { lineOfSight } from '../engine/arena';
 import { angleDiff, angleTo, clamp, dist, type Vec } from '../engine/geometry';
 import type { Action, BulletView, Observation, TankView } from '../engine/types';
 import { astar, smoothPath } from './pathfinding';
+import { DMath } from '../engine/dmath';
 
 export type Steer = Pick<Action, 'move' | 'turn'>;
 
@@ -21,7 +22,7 @@ export function steerToward(obs: Observation, angle: number, throttle = 1, allow
   const useBack = allowReverse && Math.abs(back) < Math.abs(fwd) - 0.2;
   const diff = useBack ? back : fwd;
   const turn = clamp(diff / obs.config.tank.turnRate, -1, 1);
-  const align = Math.cos(diff);
+  const align = DMath.cos(diff);
   const move = align > 0.3 ? throttle * align * align * (useBack ? -1 : 1) : 0;
   return { move, turn };
 }
@@ -54,7 +55,7 @@ export function hasLos(obs: Observation, a: Vec, b: Vec): boolean {
 /** Is the turret pointing at `p` closely enough to hit a tank-sized target? */
 export function onTarget(obs: Observation, p: Vec, slack = 1): boolean {
   const d = Math.max(0.5, dist(obs.self, p));
-  const tol = Math.atan2(obs.config.tank.radius * 0.8 * slack, d);
+  const tol = DMath.atan2(obs.config.tank.radius * 0.8 * slack, d);
   return Math.abs(angleDiff(obs.self.turret, angleTo(obs.self, p))) < tol;
 }
 
@@ -81,13 +82,13 @@ export function incomingThreat(obs: Observation, horizon = 24, at: Vec = obs.sel
     if (t < 0 || t > horizon) continue;
     const cx = b.x + b.vx * t;
     const cy = b.y + b.vy * t;
-    const miss = Math.hypot(at.x - cx, at.y - cy);
+    const miss = DMath.hypot(at.x - cx, at.y - cy);
     if (miss > danger) continue;
     if (!hasLos(obs, b, { x: cx, y: cy })) continue; // wall in the way
     if (!best || t < best.eta) {
       // Step sideways, away from the line the shell travels on.
       const side = (rx * b.vy - ry * b.vx) >= 0 ? 1 : -1;
-      const dodgeAngle = Math.atan2(b.vy, b.vx) - (side * Math.PI) / 2;
+      const dodgeAngle = DMath.atan2(b.vy, b.vx) - (side * Math.PI) / 2;
       best = { bullet: b, eta: t, miss, dodgeAngle };
     }
   }
@@ -125,7 +126,7 @@ export function followPath(obs: Observation, path: Vec[], throttle = 1): Steer {
 export function zonePressure(obs: Observation, margin = 1.5): number {
   const z = obs.zone;
   if (!z.shrinking) return 0;
-  const d = Math.hypot(obs.self.x - z.cx, obs.self.y - z.cy);
+  const d = DMath.hypot(obs.self.x - z.cx, obs.self.y - z.cy);
   return Math.max(0, (d - (z.radius - margin)) / margin);
 }
 

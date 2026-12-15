@@ -1,6 +1,7 @@
 import { isWall, lineOfSight } from '../engine/arena';
 import type { Vec } from '../engine/geometry';
 import type { ArenaMap } from '../engine/types';
+import { DMath } from '../engine/dmath';
 
 export interface PathResult {
   /** Tile-centre waypoints from start (exclusive) to goal (inclusive). */
@@ -128,7 +129,7 @@ function less(a: [number, number, number], b: [number, number, number]) {
 export function clearLine(map: ArenaMap, a: Vec, b: Vec, radius: number): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const l = Math.hypot(dx, dy) || 1;
+  const l = DMath.hypot(dx, dy) || 1;
   const ox = (-dy / l) * radius;
   const oy = (dx / l) * radius;
   return (
@@ -158,7 +159,7 @@ export function pathLength(from: Vec, path: Vec[]): number {
   let l = 0;
   let p = from;
   for (const q of path) {
-    l += Math.hypot(q.x - p.x, q.y - p.y);
+    l += DMath.hypot(q.x - p.x, q.y - p.y);
     p = q;
   }
   return l;
