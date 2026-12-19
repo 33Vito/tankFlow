@@ -1,0 +1,86 @@
+import type { Kit } from "./types";
+
+/** Asymmetric kits: hull, stride, armor, and a signature ammo mode. */
+export const KITS: Record<string, Kit> = {
+  path: {
+    id: "path",
+    hp: 7,
+    armor: 1,
+    moveEvery: 2,
+    cooldown: 8,
+    scale: 1.22,
+    ammo: "arc",
+    weapon: "mortar",
+    color: "#5eead4",
+  },
+  flow: {
+    id: "flow",
+    hp: 5,
+    armor: 0,
+    moveEvery: 1,
+    cooldown: 5,
+    scale: 0.84,
+    ammo: "homing",
+    weapon: "seeker",
+    color: "#67e8f9",
+  },
+  roll: {
+    id: "roll",
+    hp: 6,
+    armor: 0,
+    moveEvery: 1,
+    cooldown: 6,
+    scale: 1.02,
+    ammo: "spread",
+    weapon: "scattergun",
+    color: "#fbbf24",
+  },
+  bayes: {
+    id: "bayes",
+    hp: 5,
+    armor: 0,
+    moveEvery: 1,
+    cooldown: 8,
+    scale: 0.9,
+    ammo: "beam",
+    weapon: "laser EMP",
+    color: "#c084fc",
+  },
+  blitz: {
+    id: "blitz",
+    hp: 5,
+    armor: 0,
+    moveEvery: 1,
+    cooldown: 4,
+    scale: 0.8,
+    ammo: "slug",
+    weapon: "rail slug",
+    color: "#fb7185",
+  },
+  mini: {
+    id: "mini",
+    hp: 6,
+    armor: 1,
+    moveEvery: 1,
+    cooldown: 6,
+    scale: 1.12,
+    ammo: "trap",
+    weapon: "ricochet / mine",
+    color: "#fb923c",
+  },
+  pilot: {
+    id: "pilot",
+    hp: 6,
+    armor: 0,
+    moveEvery: 1,
+    cooldown: 5,
+    scale: 1.05,
+    ammo: "homing",
+    weapon: "seeker",
+    color: "#38bdf8",
+  },
+};
+
+export function kitFor(id: string): Kit {
+  return { ...(KITS[id] ?? KITS.blitz) };
+}
