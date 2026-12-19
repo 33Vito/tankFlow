@@ -64,6 +64,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   const seedInput = h('input', { type: 'number', value: seed, title: 'Map + match seed' }) as HTMLInputElement;
   const rulesSel = h('div.modes', { role: 'radiogroup', 'aria-label': 'Game mode' });
   const rulesBlurb = h('span.dim', { style: 'font-size:12px' });
+  const focusBtn = h('button', { type: 'button', title: 'Focus view (F)', 'aria-pressed': 'false', onclick: () => toggleFocusView() }, 'Focus');
   const playBtn = h('button', { title: 'Space' }, '▶') as HTMLButtonElement;
   const speedSel = h('select', {}, ...SPEEDS.map((s) => h('option', { value: s, selected: s === 1 }, `${s}×`))) as HTMLSelectElement;
   const scrub = h('input', { type: 'range', min: 0, max: 0, value: 0 }) as HTMLInputElement;
@@ -113,6 +114,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
         h('button', { title: 'Step one tick (→)', 'aria-label': 'Step one tick', onclick: () => { playing = false; seek(index + 1); } }, '⏭'),
         speedSel,
         overlaysBtn,
+        focusBtn,
         timeline,
         clockEl,
       ),
@@ -124,6 +126,13 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     h('div.card.p-moments', {}, h('h3', {}, '⭐ Key moments'), h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'Slow-motion replays of the moments that decided the match. Spoiler-free: they appear once you have watched them.'), highlights),
   );
   root.replaceChildren(setup, grid);
+
+  function toggleFocusView(force?: boolean) {
+    const open = grid.classList.toggle('focus-view', force ?? !grid.classList.contains('focus-view'));
+    focusBtn.textContent = open ? 'Exit focus' : 'Focus';
+    focusBtn.setAttribute('aria-pressed', String(open));
+    draw();
+  }
 
   function setPanelTab(t: typeof panelTab) {
     panelTab = t;
@@ -252,6 +261,12 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     loaded = { match, frames: match.frames, result, meta, comments, moments: keyMoments(comments), finalKill };
     renderer.setMatch(match.map, match.frames, match.config.crate.hp);
     stage.dataset.theme = renderer.themeName;
+    if (rules === 'chaos') {
+      const c = match.config;
+      const changes = [c.damageScale > 1 ? 'high damage' : '', c.pickup.interval === 90 ? 'supply rain' : '', c.zone.startTick === 300 ? 'early zone' : '', c.crateDensity === 7 ? 'dense crates' : ''].filter(Boolean);
+      rulesBlurb.textContent = 'Chaos roll: ' + changes.join(' + ') + ' · Crowd jam at 20s';
+      setupSummary.textContent = 'Chaos roll: ' + changes.join(' + ') + ' · Crowd jam at 20s';
+    }
     killcam = finalKill ? { from: finalKill.tick - 20, to: finalKill.tick + 40, x: match.frames[finalKill.tick].tanks[finalKill.victim].x, y: match.frames[finalKill.tick].tanks[finalKill.victim].y, done: false } : null;
     canvas.style.setProperty('--ar', String(match.map.cols / match.map.rows));
     console.info(`[tankflow] simulated ${result.ticks} ticks in ${(performance.now() - t0).toFixed(0)} ms, hash ${result.hash}`);
@@ -609,6 +624,8 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   // ---- Keyboard -----------------------------------------------------------
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') return;
+    if (e.key === 'Escape') { toggleFocusView(false); return; }
+    if (e.key.toLowerCase() === 'f') { toggleFocusView(); return; }
     if (e.code === 'Space') {
       e.preventDefault();
       togglePlay();

@@ -21,6 +21,8 @@ export const PRESETS: RulePreset[] = [
   { id: 'glass', name: 'Glass cannon', icon: '🔪', blurb: 'All weapons deal 2.5× damage. One mistake and you are out.', config: { damageScale: 2.5 } },
   { id: 'blitz', name: 'Blitz', icon: '⚡', blurb: 'Zone starts at 10 s, match over at 60 s. No time to think twice.', config: { maxTicks: 1800, zone: { startTick: 300, endTick: 1200 } } },
   { id: 'nozone', name: 'No zone', icon: '🕊', blurb: 'No shrinking zone; the match ends on time (HP % decides).', config: { zone: { enabled: false } } },
+  { id: 'crowd', name: 'Crowd jam', icon: '◉', blurb: 'At 20 seconds the audience jams every surviving tank for a moment. The interruption is part of the replay.', config: { crowdJamTick: 600 } },
+  { id: 'chaos', name: 'Chaos roll', icon: '✦', blurb: 'The seed selects two modifiers: higher damage, more pickups, an early zone or dense crates. A crowd jam strikes at 20 seconds.', config: { chaos: true } },
   { id: 'classic', name: 'Classic (v1)', icon: '📼', blurb: 'The v1 rules: everyone drives the same standard tank with the same cannon, block maps, no crates, no EMPs. Pure algorithm vs algorithm.', config: { classic: true, layout: 'blocks', crateDensity: 0, pickup: { empChance: 0 } } },
 ];
 

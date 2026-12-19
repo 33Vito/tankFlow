@@ -1,6 +1,8 @@
-# TankFlow · Glass Box Arena
+# TankFlow · Astra Combined
 
 **A spectator sport for algorithms. Every tank has to show its work.**
+
+This combined edition builds on Opus with **Strategy Ecology** from Astra, **Crowd Jam** from Grok and **Chaos Roll / Focus view** inspired by Neon. All modes share one deterministic engine. See [integration notes](docs/ASTRA-COMBINED.md) for the mapping and tradeoffs. Open the Ecology tab to watch six strategies gain or lose population share across generations; select a matchup to replay its duel.
 
 Seven tanks, seven ways of thinking: A\* search, a finite-state machine, potential fields, minimax, an evolved utility AI, an emotion model, and a random baseline.
 **v2 goes loud**: every brain drives its own neon tank (size, speed, armour, HP) with a signature weapon that matches how it thinks: ricochet rail, scattergun, swarm missiles, charge lance, mortar, flamethrower, chaos cannon. Add destructible crates, EMPs, King of the Hill, Boss rush, battle royale, 8-tank free-for-alls, play-money bets, a kill-cam, and a **Pilot** mode where *you* take on the algorithms with a touch joystick.

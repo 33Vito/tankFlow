@@ -349,6 +349,11 @@ export class ArenaRenderer {
           P.spawn(PK.Glow, e.x, e.y, 0, 0, 10, 1.2, th.crateEdge);
           this.shake += 4;
           break;
+        case 'crowdJam':
+          this.flash = Math.max(this.flash, 0.25);
+          this.flashColor = '#00e5ff';
+          this.shake += 3;
+          break;
         case 'emp':
           P.burst(PK.Spark, 36, e.x, e.y, 0.45, 14, 0.06, '#7df9ff', seed);
           P.spawn(PK.Glow, e.x, e.y, 0, 0, 14, e.radius, '#00e5ff');

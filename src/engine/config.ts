@@ -1,3 +1,4 @@
+import { mixSeed, Rng } from './rng';
 /**
  * The rulebook. Every number that shapes a match lives here so that
  * rule variants ("fast bullets", "no zone") are just config overrides,
@@ -22,6 +23,10 @@ export interface ArenaConfig {
   classic: boolean;
   /** Multiplies every weapon's damage (e.g. "glass cannon" rules). */
   damageScale: number;
+  /** Seeded rule combination; resolved once at match construction. */
+  chaos: boolean;
+  /** One global spectator jam, in ticks (zero disables). */
+  crowdJamTick: number;
   cols: number;
   rows: number;
   ticksPerSecond: number;
@@ -90,6 +95,8 @@ export const DEFAULT_CONFIG: ArenaConfig = {
   crateDensity: 3,
   classic: false,
   damageScale: 1,
+  chaos: false,
+  crowdJamTick: 0,
   cols: 24,
   rows: 16,
   ticksPerSecond: 30,
@@ -147,7 +154,7 @@ export const DEFAULT_CONFIG: ArenaConfig = {
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 export type ConfigOverrides = DeepPartial<ArenaConfig>;
 
-export function makeConfig(overrides: ConfigOverrides = {}): ArenaConfig {
+export function makeConfig(overrides: ConfigOverrides = {}, seed = 0): ArenaConfig {
   const base = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(overrides)) {
     if (v && typeof v === 'object') {
@@ -156,5 +163,20 @@ export function makeConfig(overrides: ConfigOverrides = {}): ArenaConfig {
       base[k] = v;
     }
   }
-  return base as unknown as ArenaConfig;
+  const cfg = base as unknown as ArenaConfig;
+  if (cfg.chaos) {
+    const rng = new Rng(mixSeed(seed, 'chaos'));
+    const effects = [
+      () => { cfg.damageScale *= 1.6; },
+      () => { cfg.pickup.interval = 90; cfg.pickup.max = 4; },
+      () => { cfg.zone.startTick = 300; cfg.zone.endTick = 1500; },
+      () => { cfg.crateDensity = 7; },
+    ];
+    const first = rng.int(0, effects.length - 1);
+    effects[first]();
+    effects.splice(first, 1);
+    rng.pick(effects)();
+    cfg.crowdJamTick = 30 * 20;
+  }
+  return cfg;
 }

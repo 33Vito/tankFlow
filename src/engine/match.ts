@@ -104,7 +104,7 @@ export class Match {
       throw new Error(`A match needs between 2 and ${MAX_ENTRANTS} entrants`);
     }
     this.seed = setup.seed >>> 0;
-    this.config = makeConfig(setup.config);
+    this.config = makeConfig(setup.config, this.seed);
     this.frozenConfig = deepFreeze(structuredClone(this.config));
     this.record = !!setup.record;
     this.map = generateArena(this.config, this.seed);
@@ -212,6 +212,17 @@ export class Match {
     this.tickEvents = [];
     const cfg = this.config;
 
+    if (cfg.crowdJamTick > 0 && this.tick === cfg.crowdJamTick) {
+      const jammed: number[] = [];
+      for (const t of this.tanks) if (t.alive) {
+        jammed.push(t.id);
+        t.jammed = Math.max(t.jammed, cfg.emp.jamTicks);
+        t.jamAction = { ...IDLE };
+        t.action = t.jamAction;
+        t.thought = JAM_THOUGHT;
+      }
+      this.emit({ type: 'crowdJam', tick: this.tick, jammed });
+    }
     if (this.tick % cfg.thinkEvery === 0) this.think();
     this.moveTanks();
     this.fire();

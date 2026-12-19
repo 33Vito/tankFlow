@@ -124,6 +124,9 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
           }
           break;
         }
+        case 'crowdJam':
+          say(e.tick, 'action', 3, e.jammed, 'CROWD JAM! Every surviving brain goes offline for a moment.');
+          break;
         case 'emp': {
           if (e.jammed.length) say(e.tick, 'action', 3, [e.tank, ...e.jammed], `ZAP! ${name(e.tank)} sets off an EMP: ${e.jammed.map((j) => name(j)).join(' and ')} go${e.jammed.length === 1 ? 'es' : ''} dark. No brain, no Thought, no shots for almost two seconds.`);
           else say(e.tick, 'action', 1, [e.tank], `${name(e.tank)} pops an EMP… with nobody in range. Wasted.`);

@@ -266,6 +266,7 @@ export type GameEvent =
   | { type: 'nearMiss'; tick: number; shooter: number; tank: number; distance: number }
   | { type: 'pickup'; tick: number; tank: number; kind: PickupKind; healed: number; hp: number }
   | { type: 'pickupSpawn'; tick: number; pickup: number; x: number; y: number; kind: PickupKind }
+  | { type: 'crowdJam'; tick: number; jammed: number[] }
   | { type: 'zoneStart'; tick: number }
   | { type: 'brainError'; tick: number; tank: number; message: string }
   | { type: 'charge'; tick: number; tank: number }
