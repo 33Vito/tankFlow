@@ -107,14 +107,14 @@ export function onTarget(obs: Observation, p: Vec, slack = 1): boolean {
 export interface Threat {
   /** The shell (absent for a charging laser). */
   bullet?: BulletView;
-  kind: 'shell' | 'mortar' | 'beam';
+  kind: 'shell' | 'mortar' | 'beam' | 'meteor';
   /** Ticks until impact / closest approach. */
   eta: number;
   /** Predicted closest distance if we stand still. */
   miss: number;
   /** World angle that moves us out of harm's way. */
   dodgeAngle: number;
-  /** Who is shooting. */
+  /** Who is shooting (-1: the sky, for meteors). */
   shooter: number;
 }
 
@@ -153,6 +153,12 @@ export function incomingThreat(obs: Observation, horizon = 24, at: Vec = obs.sel
     // Step sideways, away from the line the shell travels on.
     const side = rx * b.vy - ry * b.vx >= 0 ? 1 : -1;
     consider({ bullet: b, kind: 'shell', eta: t, miss, dodgeAngle: DMath.atan2(b.vy, b.vx) - (side * Math.PI) / 2, shooter: b.owner });
+  }
+  // Meteors are telegraphed too: a red circle is a mortar nobody fired.
+  for (const m of obs.meteors ?? []) {
+    const d = DMath.hypot(at.x - m.x, at.y - m.y);
+    if (d > m.radius + self.spec.radius + 0.25 || m.eta > horizon * 2) continue;
+    consider({ kind: 'meteor', eta: m.eta, miss: d, dodgeAngle: d > 0.01 ? DMath.atan2(at.y - m.y, at.x - m.x) : self.heading + Math.PI / 2, shooter: -1 });
   }
   // Charging lasers are telegraphed: if I'm on the line, get off it.
   for (const e of obs.enemies) {

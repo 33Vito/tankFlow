@@ -4,6 +4,7 @@ import { Match } from '../engine/match';
 import type { Frame, MatchResult, Thought } from '../engine/types';
 import { clock, commentate, keyMoments, type Comment, type TankMeta } from '../narrate/commentator';
 import { getPreset, PRESETS } from '../modes/presets';
+import { chaosRoll, getMutator, MUTATORS, normalizeMutators, withMutators } from '../modes/mutators';
 import { MAX_ENTRANTS } from '../engine/match';
 import { WEAPONS } from '../engine/weapons';
 import { arenaLink, entrantFor, esc, h, parseGenome } from './dom';
@@ -30,6 +31,8 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   let lineup = (params.get('lineup') ?? 'ariadne,sentinel,magnet,oracle,darwin,vendetta').split(',').filter((id) => BRAINS.some((b) => b.id === id)).slice(0, MAX_ENTRANTS);
   if (lineup.length < 2) lineup = ['ariadne', 'oracle'];
   let rules = getPreset(params.get('rules')).id;
+  let mutators = normalizeMutators(params.get('mut'));
+  if (params.get('rules') === 'glass') mutators = normalizeMutators([...mutators, 'glass']); // old links
   const genome: Genome | undefined = parseGenome(params.get('genome'));
   const autoplay = params.get('play') === '1';
 
@@ -59,11 +62,13 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   const canvas = h('canvas') as HTMLCanvasElement;
   const renderer = new ArenaRenderer(canvas);
   const overlay = h('div.overlay', { style: 'display:none' });
-  const stage = h('div.stage', {}, canvas, overlay);
+  const badges = h('div.mut-badges');
+  const stage = h('div.stage', {}, canvas, badges, overlay);
   const chips = h('div.chips');
   const seedInput = h('input', { type: 'number', value: seed, title: 'Map + match seed' }) as HTMLInputElement;
   const rulesSel = h('div.modes', { role: 'radiogroup', 'aria-label': 'Game mode' });
   const rulesBlurb = h('span.dim', { style: 'font-size:12px' });
+  const mutSel = h('div.modes.mutators', { role: 'group', 'aria-label': 'Mutators' });
   const playBtn = h('button', { title: 'Space' }, '▶') as HTMLButtonElement;
   const speedSel = h('select', {}, ...SPEEDS.map((s) => h('option', { value: s, selected: s === 1 }, `${s}×`))) as HTMLSelectElement;
   const scrub = h('input', { type: 'range', min: 0, max: 0, value: 0 }) as HTMLInputElement;
@@ -100,6 +105,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
       h('button.ffa', { type: 'button', title: 'Every brain at once: 7-way free-for-all', onclick: () => { lineup = ['ariadne', 'sentinel', 'magnet', 'oracle', 'darwin', 'vendetta', 'monkey']; renderChips(); start(); } }, '⚔ All 7 FFA'))),
     opt('SEED', seedInput),
     h('div.stack.setup-opt', { style: 'gap:6px;flex-basis:100%' }, h('span.dim', { style: 'font-size:12px' }, 'MODE'), rulesSel),
+    h('div.stack.setup-opt', { style: 'gap:6px;flex-basis:100%' }, h('span.dim', { style: 'font-size:12px' }, 'MUTATORS (stack any number on top of the mode)'), mutSel),
     h('div.row', { style: 'align-self:flex-end' }, runBtn, diceBtn, shareBtn, setupToggle),
     setupSummary,
     h('div.setup-opt', { style: 'flex-basis:100%' }, rulesBlurb),
@@ -193,10 +199,38 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     );
   }
   renderModes();
+  function renderMutators() {
+    mutSel.replaceChildren(
+      ...MUTATORS.map((m) => {
+        const on = mutators.includes(m.id);
+        return h(`button.mode.mut${on ? '.on' : ''}`, { type: 'button', role: 'switch', 'aria-checked': String(on), style: `--mc:${m.color}`, title: m.blurb, onclick: () => {
+          mutators = normalizeMutators(on ? mutators.filter((x) => x !== m.id) : [...mutators, m.id]);
+          rulesBlurb.textContent = on ? getPreset(rules).blurb : m.blurb;
+          renderMutators();
+          renderSummary();
+        } }, h('span.icon', {}, m.icon), m.name);
+      }),
+      h('button.mode.chaos', { type: 'button', title: 'Chaos roll: two mutators picked from the seed', onclick: () => {
+        mutators = chaosRoll(Number(seedInput.value) >>> 0);
+        rulesBlurb.textContent = `Chaos roll for seed ${seedInput.value}: ${mutators.map((id) => getMutator(id)!.name).join(' + ')}.`;
+        renderMutators();
+        renderSummary();
+      } }, h('span.icon', {}, '🎰'), 'Chaos roll'),
+      ...(mutators.length ? [h('button.mode', { type: 'button', title: 'Remove all mutators', onclick: () => { mutators = []; renderMutators(); renderSummary(); } }, 'Clear')] : []),
+    );
+  }
+  renderMutators();
   seedInput.oninput = () => renderSummary();
   function renderSummary() {
     const names = lineup.map((id) => BRAINS.find((b) => b.id === id)!.name);
-    setupSummary.textContent = `${names.join(' · ')} — seed ${seedInput.value} — ${getPreset(rules).name}`;
+    const muts = mutators.map((id) => getMutator(id)!.tag).join(' + ');
+    setupSummary.textContent = `${names.join(' · ')} — seed ${seedInput.value} — ${getPreset(rules).name}${muts ? ` + ${muts}` : ''}`;
+  }
+  function renderBadges() {
+    badges.replaceChildren(...mutators.map((id) => {
+      const m = getMutator(id)!;
+      return h('span.mut-badge', { style: `--mc:${m.color}`, title: m.blurb }, `${m.icon} ${m.tag}`);
+    }));
   }
   rulesBlurb.textContent = getPreset(rules).blurb;
   playBtn.onclick = () => togglePlay();
@@ -232,7 +266,8 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     if (lineup.length < 2) return;
     const entrants = lineup.map((id) => entrantFor(id, genome));
     const t0 = performance.now();
-    const match = new Match({ seed, entrants, config: getPreset(rules).config, record: true });
+    const match = new Match({ seed, entrants, config: withMutators(getPreset(rules).config, mutators), record: true });
+    renderBadges();
     const result = match.run();
     const meta: TankMeta[] = match.tanks.map((t, i) => {
       const f = getBrain(lineup[i]);
@@ -255,7 +290,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
     killcam = finalKill ? { from: finalKill.tick - 20, to: finalKill.tick + 40, x: match.frames[finalKill.tick].tanks[finalKill.victim].x, y: match.frames[finalKill.tick].tanks[finalKill.victim].y, done: false } : null;
     canvas.style.setProperty('--ar', String(match.map.cols / match.map.rows));
     console.info(`[tankflow] simulated ${result.ticks} ticks in ${(performance.now() - t0).toFixed(0)} ms, hash ${result.hash}`);
-    history.replaceState(null, '', arenaLink({ seed, lineup, rules, genome }));
+    history.replaceState(null, '', arenaLink({ seed, lineup, rules, mutators, genome }));
     index = 0;
     maxSeen = 0;
     focus = null;
@@ -354,7 +389,7 @@ export function mountArena(root: HTMLElement, params: URLSearchParams): () => vo
   }
 
   function share() {
-    const url = location.href.split('#')[0] + arenaLink({ seed, lineup, rules, genome });
+    const url = location.href.split('#')[0] + arenaLink({ seed, lineup, rules, mutators, genome });
     navigator.clipboard?.writeText(url).then(
       () => shareBtn.replaceChildren('✓', h('span.long', {}, ' Link copied')),
       () => prompt('Copy this link:', url),

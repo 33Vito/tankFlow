@@ -148,9 +148,19 @@ export const CHAOS_POOL: WeaponKind[] = ['cannon', 'ricochet', 'shotgun', 'homin
 
 /** Effective weapon spec under the given rules (the cannon follows config.bullet so v1 presets keep working). */
 export function weaponFor(kind: WeaponKind, config: ArenaConfig): WeaponSpec {
-  const w = WEAPONS[kind];
-  if (kind !== 'cannon') return w;
-  return { ...w, speed: config.bullet.speed, damage: config.bullet.damage, life: config.bullet.life, radius: config.bullet.radius, cooldown: config.tank.fireCooldown };
+  const base = WEAPONS[kind];
+  const w = kind !== 'cannon' ? base : { ...base, speed: config.bullet.speed, damage: config.bullet.damage, life: config.bullet.life, radius: config.bullet.radius, cooldown: config.tank.fireCooldown };
+  const t = config.tune;
+  if (!t || (t.cooldown === 1 && t.bulletSpeed === 1 && t.bulletLife === 1 && t.extraBounces === 0)) return w;
+  // Mutators: same weapon, retuned. Brains read this too, so their aim stays honest.
+  const bounces = w.projectile === 'shell' || w.projectile === 'ricochet' ? (w.bounces ?? 0) + t.extraBounces : w.bounces;
+  return {
+    ...w,
+    cooldown: Math.max(4, Math.round(w.cooldown * t.cooldown)),
+    speed: w.speed * t.bulletSpeed,
+    life: Math.round(w.life * t.bulletLife),
+    bounces,
+  };
 }
 
 /** The v1 tank, built from the rulebook (so presets that change config.tank still apply). */

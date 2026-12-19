@@ -1,6 +1,7 @@
 import { BRAINS } from '../brains';
 import { WEAPONS } from '../engine/weapons';
 import { PRESETS } from '../modes/presets';
+import { MUTATORS } from '../modes/mutators';
 import { arenaLink, h } from './dom';
 
 /** What to look for on screen for each brain: its visual "tell". */
@@ -68,9 +69,15 @@ export function mountGuide(root: HTMLElement): () => void {
         h('div', { style: 'margin-top:10px' }, h('b', {}, '🎮 Pilot: '), 'drive a tank yourself against 1–4 algorithms (joystick + tap-to-aim on phones, WASD + mouse on desktop).'),
       ),
       h('div.card', {},
+        h('h3', {}, 'Mutators'),
+        h('div.dim', { style: 'font-size:12px;margin-bottom:8px' }, 'Stack any number on top of any mode, in the Arena, the League or as a shock in Ecology. 🎰 Chaos roll picks two from the seed.'),
+        h('div.legend', {}, ...MUTATORS.flatMap((m) => [h('div', { style: 'text-align:center;font-size:18px' }, m.icon), h('span', {}, h('b', { style: `color:${m.color}` }, m.name), ` · ${m.blurb}`)])),
+        h('div', { style: 'margin-top:10px' }, h('b', {}, '🌍 Ecology: '), 'the brains as species. Duels build a payoff matrix, replicator dynamics move the population, and a rule shock can flip the whole food chain.'),
+      ),
+      h('div.card', {},
         h('h3', {}, 'Fair play'),
         h('ul', { style: 'margin:0;padding-left:18px' },
-          h('li', {}, 'All brains decide at the same rate (every 3 ticks = 10 Hz) and see the same information.'),
+          h('li', {}, 'All brains decide at the same rate (every 3 ticks = 10 Hz) and see the same information (under Fog of war: the same radius).'),
           h('li', {}, 'Maps are mirror-symmetric in both axes; leagues swap spawn sides.'),
           h('li', {}, 'Brains get a seeded RNG; Math.random is banned. Same seed means the same match, on any machine.'),
           h('li', {}, 'A brain that crashes just idles. A brain that explains nothing shows "?".'),

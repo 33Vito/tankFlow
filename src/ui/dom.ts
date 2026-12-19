@@ -30,11 +30,12 @@ export function parseHash(): { route: string; params: URLSearchParams } {
   return { route: route || 'arena', params: new URLSearchParams(query ?? '') };
 }
 
-export function arenaLink(opts: { seed: number; lineup: string[]; rules?: string; genome?: Genome; autoplay?: boolean }): string {
+export function arenaLink(opts: { seed: number; lineup: string[]; rules?: string; mutators?: readonly string[]; genome?: Genome; autoplay?: boolean }): string {
   const p = new URLSearchParams();
   p.set('seed', String(opts.seed));
   p.set('lineup', opts.lineup.join(','));
   if (opts.rules && opts.rules !== 'standard') p.set('rules', opts.rules);
+  if (opts.mutators?.length) p.set('mut', opts.mutators.join(','));
   if (opts.genome) p.set('genome', opts.genome.map((g) => g.toFixed(2)).join(','));
   if (opts.autoplay) p.set('play', '1');
   return `#/arena?${p.toString()}`;

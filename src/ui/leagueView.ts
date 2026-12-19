@@ -1,6 +1,7 @@
 import { BRAINS, getBrain } from '../brains';
 import { LeagueTable, playFixture, schedule, seedsFrom, type Fixture, type LeagueFormat } from '../modes/league';
 import { getPreset, PRESETS } from '../modes/presets';
+import { MUTATORS, normalizeMutators, withMutators } from '../modes/mutators';
 import type { MatchResult } from '../engine/types';
 import { arenaLink, entrantFor, h, pct } from './dom';
 
@@ -11,6 +12,9 @@ export function mountLeague(root: HTMLElement): () => void {
   let table: LeagueTable | null = null;
   let fixtures: Fixture[] = [];
   let rules = 'standard';
+  let muts: string[] = [];
+  let runMuts: string[] = [];
+  const mutRow = h('div.modes');
 
   const chips = h('div.chips');
   const formatSel = h('select', {}, h('option', { value: 'duel' }, '1v1 round-robin'), h('option', { value: 'ffa' }, 'Free-for-all')) as HTMLSelectElement;
@@ -39,6 +43,7 @@ export function mountLeague(root: HTMLElement): () => void {
         h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'MAPS (SEEDS)'), seedsInput),
         h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'BASE SEED'), baseInput),
         h('div.stack', { style: 'gap:6px' }, h('span.dim', { style: 'font-size:12px' }, 'RULES'), rulesSel),
+        h('div.stack', { style: 'gap:6px;flex-basis:100%' }, h('span.dim', { style: 'font-size:12px' }, 'MUTATORS'), mutRow),
         h('div.row', { style: 'align-self:flex-end;flex:1' }, runBtn, h('div.progress', {}, bar), status),
       ),
     ),
@@ -50,6 +55,17 @@ export function mountLeague(root: HTMLElement): () => void {
       ),
     ),
   );
+
+  function renderMuts() {
+    mutRow.replaceChildren(...MUTATORS.map((m) => {
+      const on = muts.includes(m.id);
+      return h(`button.mode.mut${on ? '.on' : ''}`, { type: 'button', style: `--mc:${m.color}`, title: m.blurb, onclick: () => {
+        muts = normalizeMutators(on ? muts.filter((x) => x !== m.id) : [...muts, m.id]);
+        renderMuts();
+      } }, h('span.icon', {}, m.icon), m.name);
+    }));
+  }
+  renderMuts();
 
   function renderChips() {
     chips.replaceChildren(
@@ -73,7 +89,8 @@ export function mountLeague(root: HTMLElement): () => void {
     const ids = [...selected];
     const format = formatSel.value as LeagueFormat;
     rules = rulesSel.value;
-    const config = getPreset(rules).config;
+    runMuts = [...muts];
+    const config = withMutators(getPreset(rules).config, runMuts);
     fixtures = schedule({ brainIds: ids, seeds: seedsFrom(Number(baseInput.value) >>> 0, Math.max(1, Number(seedsInput.value))), format });
     table = new LeagueTable(ids, format);
     running = true;
@@ -181,7 +198,7 @@ export function mountLeague(root: HTMLElement): () => void {
     return h('div.item', {},
       h('span.mono.dim', {}, `seed ${fixture.seed}`),
       h('span.grow', {}, label ?? `${fixture.lineup.map((id) => getBrain(id).name).join(' vs ')} → ${w} (${result.reason})`),
-      h('a', { href: arenaLink({ seed: fixture.seed, lineup: fixture.lineup, rules }) }, 'Watch ▶'),
+      h('a', { href: arenaLink({ seed: fixture.seed, lineup: fixture.lineup, rules, mutators: runMuts }) }, 'Watch ▶'),
     );
   }
 

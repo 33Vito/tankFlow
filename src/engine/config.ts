@@ -75,6 +75,49 @@ export interface ArenaConfig {
     damage: number;
     speed: number;
   };
+  /**
+   * Mutators (stackable rule twists, see src/modes/mutators.ts) compile down
+   * to these knobs. 1 / 0 / false everywhere means "no mutator".
+   */
+  mutators: string[];
+  tune: {
+    /** Multiplies every chassis' top speed. */
+    speed: number;
+    /** Multiplies hull and turret turn rates. */
+    turn: number;
+    /** Multiplies every weapon's cooldown (0.5 = twice the fire rate). */
+    cooldown: number;
+    /** Multiplies projectile speed. */
+    bulletSpeed: number;
+    /** Multiplies projectile lifetime. */
+    bulletLife: number;
+    /** Extra wall bounces for shells and ricochet slugs. */
+    extraBounces: number;
+    /** Multiplies every chassis' max HP. */
+    hp: number;
+  };
+  /**
+   * Fog of war. Brains see rivals only inside `radius` tiles, or for
+   * `revealTicks` after the rival fires (muzzle flash). Otherwise they get
+   * the rival's last known position (TankView.seen says how old it is).
+   */
+  fog: {
+    enabled: boolean;
+    radius: number;
+    revealTicks: number;
+  };
+  /** Orbital meteors: telegraphed area strikes that hurt everyone and smash crates. */
+  meteors: {
+    enabled: boolean;
+    /** Ticks between salvos (first salvo at this tick). */
+    interval: number;
+    /** Ticks of warning before impact. */
+    telegraph: number;
+    /** Strikes per salvo. */
+    count: number;
+    radius: number;
+    damage: number;
+  };
   zone: {
     enabled: boolean;
     startTick: number;
@@ -135,6 +178,29 @@ export const DEFAULT_CONFIG: ArenaConfig = {
     damage: 2.2,
     speed: 0.85,
   },
+  mutators: [],
+  tune: {
+    speed: 1,
+    turn: 1,
+    cooldown: 1,
+    bulletSpeed: 1,
+    bulletLife: 1,
+    extraBounces: 0,
+    hp: 1,
+  },
+  fog: {
+    enabled: false,
+    radius: 5,
+    revealTicks: 18,
+  },
+  meteors: {
+    enabled: false,
+    interval: 150,
+    telegraph: 45,
+    count: 3,
+    radius: 1.3,
+    damage: 32,
+  },
   zone: {
     enabled: true,
     startTick: 30 * 60,
@@ -144,13 +210,15 @@ export const DEFAULT_CONFIG: ArenaConfig = {
   },
 };
 
-type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends readonly unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
 export type ConfigOverrides = DeepPartial<ArenaConfig>;
 
 export function makeConfig(overrides: ConfigOverrides = {}): ArenaConfig {
   const base = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(overrides)) {
-    if (v && typeof v === 'object') {
+    if (Array.isArray(v)) {
+      base[k] = [...v];
+    } else if (v && typeof v === 'object') {
       base[k] = { ...(base[k] as object), ...v };
     } else if (v !== undefined) {
       base[k] = v;

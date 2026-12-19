@@ -18,7 +18,6 @@ export const PRESETS: RulePreset[] = [
   { id: 'maze', name: 'Labyrinth', icon: '🧩', blurb: 'Long corridors and dead ends. Pathfinding matters; potential fields suffer; mortars love it.', config: { layout: 'maze', obstacleDensity: 7 } },
   { id: 'crates', name: 'Crate island', icon: '📦', blurb: 'Almost all cover is destructible. By the end, the map is rubble.', config: { layout: 'islands', crateDensity: 8 } },
   { id: 'open', name: 'Open field', icon: '🌾', blurb: 'Almost no cover. Dodging and aim decide everything.', config: { layout: 'open', crateDensity: 1 } },
-  { id: 'glass', name: 'Glass cannon', icon: '🔪', blurb: 'All weapons deal 2.5× damage. One mistake and you are out.', config: { damageScale: 2.5 } },
   { id: 'blitz', name: 'Blitz', icon: '⚡', blurb: 'Zone starts at 10 s, match over at 60 s. No time to think twice.', config: { maxTicks: 1800, zone: { startTick: 300, endTick: 1200 } } },
   { id: 'nozone', name: 'No zone', icon: '🕊', blurb: 'No shrinking zone; the match ends on time (HP % decides).', config: { zone: { enabled: false } } },
   { id: 'classic', name: 'Classic (v1)', icon: '📼', blurb: 'The v1 rules: everyone drives the same standard tank with the same cannon, block maps, no crates, no EMPs. Pure algorithm vs algorithm.', config: { classic: true, layout: 'blocks', crateDensity: 0, pickup: { empChance: 0 } } },

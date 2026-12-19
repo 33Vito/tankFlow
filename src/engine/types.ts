@@ -30,7 +30,7 @@ export interface Action {
 export type WeaponKind = 'cannon' | 'ricochet' | 'shotgun' | 'homing' | 'laser' | 'mortar' | 'flamer' | 'chaos';
 export type ProjectileKind = 'shell' | 'ricochet' | 'pellet' | 'missile' | 'mortar' | 'flame';
 /** What dealt a hit: a weapon, an EMP pulse or the zone. */
-export type DamageSource = WeaponKind | 'emp' | 'zone';
+export type DamageSource = WeaponKind | 'emp' | 'zone' | 'meteor';
 
 /** The physical tank a brain drives. Distances in tiles, times in ticks. */
 export interface Chassis {
@@ -130,6 +130,21 @@ export interface TankView {
   score: number;
   /** Boss mode: this is the giant. */
   boss: boolean;
+  /**
+   * Fog of war only: set when this is a remembered contact, not a live one.
+   * The tick it was last seen; x/y/hp are from then.
+   */
+  seen?: number;
+}
+
+/** Meteors mutator: a telegraphed strike. */
+export interface MeteorView {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  /** Ticks until impact. */
+  eta: number;
 }
 
 export interface BulletView {
@@ -201,6 +216,8 @@ export interface Observation {
   zone: ZoneView;
   /** King of the Hill objective, if this mode has one. */
   hill: HillView | null;
+  /** Incoming meteor strikes (Meteors mutator), so brains can get out of the way. */
+  meteors: MeteorView[];
   map: ArenaMap;
   config: ArenaConfig;
   /** Events since this brain last thought (hits, kills, pickups...). */
@@ -262,7 +279,7 @@ export interface Entrant {
 export type GameEvent =
   | { type: 'shot'; tick: number; tank: number; bullet: number; weapon: WeaponKind }
   | { type: 'hit'; tick: number; shooter: number; victim: number; damage: number; hpLeft: number; weapon: DamageSource; armored: boolean }
-  | { type: 'kill'; tick: number; killer: number | null; victim: number; cause: 'weapon' | 'zone'; weapon?: DamageSource }
+  | { type: 'kill'; tick: number; killer: number | null; victim: number; cause: 'weapon' | 'zone' | 'meteor'; weapon?: DamageSource }
   | { type: 'nearMiss'; tick: number; shooter: number; tank: number; distance: number }
   | { type: 'pickup'; tick: number; tank: number; kind: PickupKind; healed: number; hp: number }
   | { type: 'pickupSpawn'; tick: number; pickup: number; x: number; y: number; kind: PickupKind }
@@ -276,6 +293,8 @@ export type GameEvent =
   | { type: 'crateBreak'; tick: number; tile: number; x: number; y: number }
   | { type: 'emp'; tick: number; tank: number; x: number; y: number; radius: number; jammed: number[] }
   | { type: 'hill'; tick: number; holder: number | null; contested: boolean }
+  | { type: 'meteorWarn'; tick: number; meteor: number; x: number; y: number; eta: number }
+  | { type: 'meteor'; tick: number; meteor: number; x: number; y: number; radius: number; victims: number[] }
   | { type: 'end'; tick: number; winner: number | null; reason: MatchEndReason; team?: number };
 
 export type MatchEndReason = 'elimination' | 'timeout' | 'draw' | 'hill';
@@ -300,6 +319,10 @@ export interface Frame {
   pickups: PickupView[];
   zone: ZoneView;
   hill: HillView | null;
+  /** Incoming meteor strikes (empty unless the Meteors mutator is on). */
+  meteors: MeteorView[];
+  /** Fog of war only: per tank id, the stale contacts its brain is chasing (null when fog is off). */
+  fog: ({ id: number; x: number; y: number; seen: number }[] | null)[] | null;
   /** Map tiles at this tick (shared between frames until a crate breaks). */
   walls: Uint8Array;
   /** Crate HP per tile (shared between frames until a crate is hit). */

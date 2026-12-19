@@ -16,6 +16,7 @@ const KILL_VERB: Record<DamageSource, string[]> = {
   chaos: ['somehow kills', 'randomly deletes'],
   emp: ['fries', 'short-circuits'],
   zone: ['…', '…'],
+  meteor: ['…', '…'],
 };
 
 export interface TankMeta {
@@ -77,16 +78,24 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
   const streak = new Map<string, { n: number; last: number }>();
   const thoughtAt = (f: Frame, id: number): Thought | null => f.thoughts[id] ?? null;
 
+  let meteorSaid = false;
+  let fogSaid = false;
   for (let fi = 1; fi < frames.length; fi++) {
     const f = frames[fi];
     for (const t of f.tanks) if (t.alive) minHp[t.id] = Math.min(minHp[t.id], t.hp);
 
+    if (fi === 1 && f.fog && !fogSaid) {
+      fogSaid = true;
+      say(f.tick, 'zone', 2, [], 'FOG OF WAR: each brain only sees rivals within five tiles, or for a moment after they fire. The rest of the time it is chasing ghosts: the last place it saw them.');
+    }
     for (const e of f.events) {
       switch (e.type) {
         case 'kill': {
           const killerThought = e.killer !== null ? thoughtAt(frames[fi - 1], e.killer) : null;
           const verb = rng.pick(KILL_VERB[e.weapon ?? 'cannon'] ?? KILL_VERB.cannon);
-          if (e.cause === 'zone') {
+          if (e.cause === 'meteor') {
+            say(e.tick, 'kill', 3, [e.victim], `${name(e.victim)} is FLATTENED by a meteor! The warning circle was up for a second and a half.`);
+          } else if (e.cause === 'zone') {
             say(e.tick, 'kill', 3, [e.victim], `${name(e.victim)} is swallowed by the zone. Ignoring the rules of the arena is also a strategy… a losing one.`);
           } else if (!firstBlood) {
             say(e.tick, 'kill', 3, [e.killer!, e.victim], rng.pick([`FIRST BLOOD! ${name(e.killer)} ${verb} ${name(e.victim)}!`, `First blood goes to ${name(e.killer)}: ${name(e.victim)} is out!`]));
@@ -160,6 +169,18 @@ export function commentate(frames: Frame[], meta: TankMeta[], map: ArenaMap, see
           const before = e.hp - e.healed;
           if (before <= 40) say(e.tick, 'action', 3, [e.tank], `Clutch repair! ${name(e.tank)} was on ${Math.round(before)} HP and patches up to ${Math.round(e.hp)}.`);
           else say(e.tick, 'action', 1, [e.tank], `${name(e.tank)} grabs a repair kit (+${Math.round(e.healed)}).`);
+          break;
+        }
+        case 'meteorWarn': {
+          if (!meteorSaid) {
+            meteorSaid = true;
+            say(e.tick, 'zone', 2, [], 'METEORS INBOUND! Red circles mark where they land. Watch which brains read the sky and which keep fighting inside the circle.');
+          }
+          break;
+        }
+        case 'meteor': {
+          const hurt = e.victims.filter((v) => f.tanks[v]?.alive);
+          if (hurt.length >= 2) say(e.tick, 'action', 2, hurt, `A meteor lands on ${hurt.map((v) => name(v)).join(' and ')}! Nobody planned for that.`);
           break;
         }
         case 'zoneStart':

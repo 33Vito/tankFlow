@@ -223,6 +223,8 @@ export class ArenaRenderer {
     this.drawLaserCharge(map, tanks, frame, meta);
     this.drawBullets(frame, next, a, meta);
     tanks.forEach((t, i) => this.drawTank(t, meta[i], frame.thoughts[i], focus === i, frame.tick));
+    this.drawFog(map, frame, tanks, meta, focus);
+    this.drawMeteors(frame);
     this.particles.draw(ctx, ts);
     this.drawEffects(frames, index, meta, map);
 
@@ -329,6 +331,15 @@ export class ArenaRenderer {
           P.burst(PK.Smoke, 7, e.x, e.y, 0.035, 55, 0.35, '#4a4050', seed + 1);
           P.burst(PK.Debris, 6, e.x, e.y, 0.15, 30, 0.09, '#6b5a4a', seed + 2);
           this.shake += 3 + e.radius * 3;
+          break;
+        }
+        case 'meteor': {
+          P.spawn(PK.Glow, e.x, e.y, 0, 0, 20, e.radius * 2.6, '#ff3d00');
+          P.spawn(PK.Glow, e.x, e.y, 0, 0, 12, e.radius * 1.4, '#ffffff');
+          P.burst(PK.Spark, 22, e.x, e.y, 0.34, 14, 0.08, '#ffb36b', seed);
+          P.burst(PK.Smoke, 9, e.x, e.y, 0.04, 60, 0.4, '#4a3030', seed + 1);
+          P.burst(PK.Debris, 9, e.x, e.y, 0.18, 34, 0.1, '#5a3a2a', seed + 2);
+          this.shake += 6;
           break;
         }
         case 'bounce':
@@ -580,6 +591,109 @@ export class ArenaRenderer {
     ctx.setLineDash([14, 8]);
     ctx.lineDashOffset = -frame.tick;
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Fog of war. Spectators see everything, but the arena outside every tank's
+   * sight is dimmed, and remembered contacts (where a brain THINKS a rival is)
+   * are drawn as hollow ghosts with a line from the brain that is chasing them.
+   */
+  private drawFog(map: ArenaMap, frame: Frame, tanks: TankView[], meta: RenderMeta[], focus: number | null) {
+    if (!frame.fog) return;
+    const ctx = this.ctx;
+    const ts = this.ts;
+    const R = 5; // config.fog.radius (default); render-only
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, map.cols * ts, map.rows * ts);
+    const viewers = tanks.filter((t, i) => t.alive && (focus === null || focus === i));
+    for (const t of viewers) {
+      ctx.moveTo((t.x + R) * ts, t.y * ts);
+      ctx.arc(t.x * ts, t.y * ts, R * ts, 0, TAU, true);
+    }
+    ctx.fillStyle = 'rgba(8, 0, 20, 0.42)';
+    ctx.fill('evenodd');
+    for (const t of viewers) {
+      ctx.beginPath();
+      ctx.arc(t.x * ts, t.y * ts, R * ts, 0, TAU);
+      ctx.strokeStyle = rgba(meta[t.id].color, focus === null ? 0.18 : 0.5);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    frame.fog.forEach((ghosts, i) => {
+      if (!ghosts || !tanks[i]?.alive || (focus !== null && focus !== i)) return;
+      const me = tanks[i];
+      for (const g of ghosts) {
+        const col = meta[g.id]?.color ?? '#fff';
+        const age = Math.max(0, frame.tick - g.seen);
+        const k = Math.max(0.25, 1 - age / 600);
+        ctx.globalAlpha = (focus === null ? 0.35 : 0.85) * k;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.arc(g.x * ts, g.y * ts, 0.38 * ts, 0, TAU);
+        ctx.stroke();
+        if (focus !== null) {
+          ctx.strokeStyle = rgba(meta[i].color, 0.5);
+          ctx.beginPath();
+          ctx.moveTo(me.x * ts, me.y * ts);
+          ctx.lineTo(g.x * ts, g.y * ts);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = col;
+        ctx.font = `700 ${Math.max(10, Math.round(ts * 0.36))}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('?', g.x * ts, g.y * ts);
+      }
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Meteors: a red target circle that fills up as impact approaches. */
+  private drawMeteors(frame: Frame) {
+    if (!frame.meteors?.length) return;
+    const ctx = this.ctx;
+    const ts = this.ts;
+    const T = 45;
+    ctx.save();
+    for (const m of frame.meteors) {
+      const x = m.x * ts;
+      const y = m.y * ts;
+      const r = m.radius * ts;
+      const k = 1 - Math.min(1, m.eta / T);
+      ctx.globalAlpha = 0.18 + 0.25 * k;
+      ctx.fillStyle = '#ff3d00';
+      ctx.beginPath();
+      ctx.arc(x, y, r * k, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(frame.tick / 2);
+      ctx.strokeStyle = '#ff3d00';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 5]);
+      ctx.lineDashOffset = frame.tick;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Incoming streak from the top-right corner.
+      const len = (1 - k) * 6 * ts + 0.4 * ts;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#ffd0a0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + len * 0.6, y - len);
+      ctx.lineTo(x + len * 0.6 * 0.15, y - len * 0.15);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      pill(ctx, `☄ ${(m.eta / 30).toFixed(1)}s`, x, y - r - 9, '#ff3d00', 11);
+    }
     ctx.restore();
   }
 
@@ -1057,7 +1171,7 @@ export class ArenaRenderer {
           ctx.beginPath();
           ctx.arc(t.x * ts, t.y * ts, r, 0, TAU);
           ctx.stroke();
-          if (age < 26) pill(ctx, e.cause === 'zone' ? 'ZONED' : 'K.O.', t.x * ts, (t.y - 1.1 - age * 0.02) * ts, '#ff3131', 13);
+          if (age < 26) pill(ctx, e.cause === 'zone' ? 'ZONED' : e.cause === 'meteor' ? 'METEOR' : 'K.O.', t.x * ts, (t.y - 1.1 - age * 0.02) * ts, '#ff3131', 13);
           ctx.globalAlpha = 1;
         } else if (e.type === 'beam' && age < 10) {
           const k = 1 - age / 10;

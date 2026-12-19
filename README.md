@@ -10,6 +10,21 @@ They fight in a deterministic, seeded arena. The twist is that **each brain must
 
 > Why this exists, who it is for, and where it could go: **[docs/VISION.md](docs/VISION.md)**.
 
+## opus-combined: the best of the four prototypes
+
+This branch is the Glass Box Arena (`tankflow/opus`) with the strongest ideas from the other three prototypes ported onto it. See **[docs/COMBINED.md](docs/COMBINED.md)** for what came from where and what was left out.
+
+- **Ecology tab** (from `tankflow/astra`): the brains are species. Every generation each pair duels on fresh seeded maps, the results build a payoff matrix, and replicator dynamics grow the brains that beat whatever is common. Shock the rules mid-season, forecast who grows next, click a matrix cell to watch the duel. Rock-paper-scissors cycles, extinctions and comebacks are called out in the feed.
+- **Mutators** (from `tankflow/neon`): Turbo, Ammo frenzy, Low-G shells (cannon shells bounce), Glass armour and Meteors (telegraphed strikes that every brain's dodge logic reads). Stack any number on top of any mode, or press 🎰 Chaos roll. Available in the Arena, the League, `npm run balance -- --mut fog,meteors` and as Ecology shocks.
+- **Fog of war** (from `tankflow/grok`, merged with neon's Blackout): brains only see rivals within 5 tiles or right after they fire. Otherwise they get the last known position and chase a ghost, which the arena draws as a dashed `?`.
+- **Balance gate** (from `tankflow/grok`): a test fails if any brain drops below 35% or climbs above 75% in the duel league, or if the random baseline climbs above 20%.
+
+Links carry mutators too: `#/arena?seed=42&mut=fog,meteors`, `#/ecology?seed=1042`.
+
+| Ecology | Fog of war + Meteors |
+|---|---|
+| <img src="docs/screenshot-combined-ecology.png" width="420"> | <img src="docs/screenshot-combined-fog.png" width="420"> |
+
 ## Quick start
 
 ```bash
@@ -219,19 +234,21 @@ Your `lessons` (`style`, `onKill`, `onDeath`, `onStuck`) are what the commentato
 
 ## Tests
 
-`npm test` runs 62 tests across 7 suites:
+`npm test` runs 72 tests across 8 suites:
 
 - **Engine**: RNG reproducibility; maps that are deterministic, symmetric, walled and fully connected; line of sight; **determinism** (identical results, event logs, frames and thoughts for the same seed; recording doesn't change outcomes; `Math.random` is never called); **collisions** (including tanks of different sizes); **win conditions**; **sandboxing**.
 - **Cross-engine determinism**: DMath vs `Math.*`; a source scan that bans engine-approximated `Math.*` in simulation code; a golden match fingerprint.
 - **Weapons & modes (v2)**: Ariadne's bank-shot search agrees with the engine's ricochet physics; ricochet bounce limit; shotgun cone and range; homing missiles curve in where a shell misses; laser charge telegraph, then a beam that stops at the first tank; mortar over a wall with splash; flamer range; chaos cannon variety; frontal armour; crates break and every brain's map updates; EMP jams; King of the Hill; Boss mode; every preset runs a 7-brain match; classic rules; **8-tank determinism** in 4 modes with every weapon firing; **balance smoke test**.
 - **Pilot & render-only effects**: a human pilot drives/aims/fires a chosen chassis; a logged human match **replays bit-identically**; `hrand` is deterministic; the particle pool is capped and expires; simulation code never imports the UI; rendering every frame of three 7-tank matches (all effects, scrubbing, kill-cam) leaves frames and result hash untouched.
 - **Brains**, **League**, **Commentator & evolution**: as in v1.
+- **Combined** (`tests/combined.test.ts`): every mutator finishes deterministically with six real brains; turbo/glass/frenzy retune chassis and weapons; Low-G shells bounce; fog hands brains a stale memory of far rivals; meteors are telegraphed, land and hurt; plain matches keep their pre-mutator fingerprint; Ecology seasons are deterministic, normalised and complementary, and a shock opens a fresh matrix; the **balance gate**.
 
 ## Known gaps
 
-- **Balance is per mode**: the duel table above is for Deathmatch. In free-for-alls and objective modes the spread is wider, because some brains handle crowds and hills better than others, which is part of the show. Run `npm run balance -- --rules koth` or `npm run sim -- --format ffa` to see it. Measured: in 20 six-tank free-for-alls (`npm run sim -- --format ffa --seeds 20`) **Magnet won 10 outright**, because homing missiles shine in crowds. Darwin won 4, Oracle and Sentinel 2 each, Vendetta and Ariadne 1 each, and Monkey none. FFA balance is the next tuning target.
+- **Balance is per mode**: the duel table above is for Deathmatch. In free-for-alls and objective modes the spread is wider, because some brains handle crowds and hills better than others, which is part of the show. Run `npm run balance -- --rules koth` or `npm run sim -- --format ffa` to see it. Measured: in 20 six-tank free-for-alls (`npm run sim -- --format ffa --seeds 20`) **Magnet won 10 outright**, because homing missiles shine in crowds. Darwin won 4, Oracle and Sentinel 2 each, Vendetta and Ariadne 1 each, and Monkey none. FFA balance is the next tuning target. A 60-seed check on this branch with rotated spawns gave Magnet 18 wins, Oracle 17, Darwin 10, Sentinel 9, Ariadne 6 and Vendetta 0: the flamer brawler gets kited in crowds. Weapons were not retuned here, so duel balance and the golden fingerprint stay as they were.
 - **Pilot replays** are reproducible in code (seed + input log), but there is no "share my human match" link yet. The input log would need compressing into the URL.
 - **Brain sandboxing is cooperative**: brains run on the main thread with no time budget.
-- **Perfect information**: no fog of war; every brain sees everything (bullets included).
+- **Fog of war is opt-in** (a mutator). Without it every brain sees everything, bullets included. Only the brains' generic fallback (chase the last known position) handles fog; none of them reasons about uncertainty yet, which is the obvious next brain (neon's Bayesian hunter).
+- **Ecology** uses the founder brains as fixed species. Astra's mutant hybrids (new chassis/weapon combinations entering mid-season) and Team Ecology 2v2 were not ported.
 - **Commentary** is template-based English only.
 - **Phones**: verified in headless Chromium with touch emulation (360–915 px wide, fold/unfold resize, joystick via CDP touch events), not on a physical foldable. Frame rate was not measured on real phone hardware. The particle pool is capped at 700, glow uses pre-rendered sprites, and the arena's static layer is cached until a crate breaks.

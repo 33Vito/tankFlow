@@ -68,10 +68,10 @@ export const Sentinel: BrainFactory = {
           braceUntil = obs.tick + 15;
           braceAt = { x: shooter.x, y: shooter.y };
           go('BRACE', `${threat.kind === 'beam' ? 'laser charging' : 'shot inbound'} from ${shooter.name}, too slow to dodge: armour forward`);
-        } else if (threat && threat.kind === 'mortar' && state !== 'EVADE') {
+        } else if (threat && (threat.kind === 'mortar' || threat.kind === 'meteor') && state !== 'EVADE') {
           evadeUntil = obs.tick + 18;
           evadeAngle = threat.dodgeAngle;
-          go('EVADE', `mortar landing ${fmt(threat.miss)} tiles away in ${Math.round(threat.eta)} ticks`);
+          go('EVADE', `${threat.kind} landing ${fmt(threat.miss)} tiles away in ${Math.round(threat.eta)} ticks`);
         } else if (state === 'BRACE' && obs.tick < braceUntil) {
           // keep bracing
         } else if (state === 'EVADE' && obs.tick < evadeUntil) {

@@ -14,6 +14,7 @@ import type {
   GameEvent,
   HillView,
   MatchEndReason,
+  MeteorView,
   MatchResult,
   Observation,
   PickupView,
@@ -53,6 +54,10 @@ interface Tank extends TankView {
   mapVersion: number;
   damageMul: number;
   jamAction: Action;
+  /** Fog of war: visible to everyone until this tick (muzzle flash). */
+  revealUntil: number;
+  /** Fog of war: last known view of each rival. */
+  memory: Map<number, TankView>;
 }
 
 interface Bullet extends BulletView {
@@ -98,6 +103,9 @@ export class Match {
   private crateSnap: Uint8Array;
   private crateDirty = false;
   private hillState: HillView | null = null;
+  private meteors: MeteorView[] = [];
+  private nextMeteorId = 1;
+  private readonly meteorRng: Rng;
 
   constructor(setup: MatchSetup) {
     if (setup.entrants.length < 2 || setup.entrants.length > MAX_ENTRANTS) {
@@ -110,6 +118,7 @@ export class Match {
     this.map = generateArena(this.config, this.seed);
     this.pickupRng = new Rng(mixSeed(this.seed, 'pickups'));
     this.empRng = new Rng(mixSeed(this.seed, 'emp'));
+    this.meteorRng = new Rng(mixSeed(this.seed, 'meteors'));
     this.crateHp = new Float64Array(this.map.walls.length);
     for (let i = 0; i < this.map.walls.length; i++) if (this.map.walls[i] === CRATE) this.crateHp[i] = this.config.crate.hp;
     this.wallsSnap = this.map.walls.slice();
@@ -126,6 +135,16 @@ export class Match {
       names.set(base, k);
       const isBoss = boss && id === 0;
       let spec: Chassis = this.config.classic ? standardChassis(this.config) : (e.chassis ?? e.factory.chassis ?? standardChassis(this.config));
+      const tune = this.config.tune;
+      if (tune.speed !== 1 || tune.turn !== 1 || tune.hp !== 1) {
+        spec = {
+          ...spec,
+          maxSpeed: spec.maxSpeed * tune.speed,
+          turnRate: spec.turnRate * tune.turn,
+          turretTurnRate: spec.turretTurnRate * tune.turn,
+          maxHp: Math.max(1, Math.round(spec.maxHp * tune.hp)),
+        };
+      }
       if (isBoss) {
         spec = {
           ...spec,
@@ -171,9 +190,15 @@ export class Match {
         mapVersion: 0,
         damageMul: isBoss ? this.config.boss.damage : 1,
         jamAction: { ...IDLE },
+        revealUntil: 0,
+        memory: new Map(),
       };
       return tank;
     });
+    if (this.config.fog.enabled) {
+      // Everyone starts knowing where everyone spawned; after that, only what they see.
+      for (const t of this.tanks) for (const o of this.tanks) if (o.team !== t.team) t.memory.set(o.id, { ...this.view(o), seen: 0 });
+    }
     if (this.config.mode === 'koth') this.hillState = { x: cx, y: cy, radius: this.config.hill.radius, holder: null, contested: false, goal: this.config.hill.goal };
     if (this.record) this.frames.push(this.snapshot());
   }
@@ -219,6 +244,7 @@ export class Match {
     this.collectPickups();
     this.spawnPickups();
     this.applyZone();
+    this.stepMeteors();
     this.scoreHill();
     for (const t of this.tanks) if (t.jammed > 0) t.jammed--;
 
@@ -275,7 +301,7 @@ export class Match {
       v.eta = b.eta;
       v.t = b.t;
     }
-    if (b.kind === 'ricochet') v.bounces = b.bounces;
+    if (b.kind === 'ricochet' || (b.kind === 'shell' && b.bounces)) v.bounces = b.bounces;
     return v;
   }
 
@@ -293,15 +319,17 @@ export class Match {
         t.privateMap.walls.set(this.map.walls);
         t.mapVersion = this.mapVersion;
       }
+      const fog = this.config.fog.enabled;
       const obs: Observation = {
         tick: this.tick,
         self: this.view(t),
-        enemies: this.tanks.filter((o) => o.alive && o.team !== t.team).map((o) => this.view(o)),
+        enemies: this.tanks.filter((o) => o.alive && o.team !== t.team).map((o) => (fog ? this.sense(t, o) : this.view(o))),
         allies: this.tanks.filter((o) => o.alive && o.team === t.team && o.id !== t.id).map((o) => this.view(o)),
-        bullets: this.bullets.map((b) => this.bulletView(b)),
+        bullets: (fog ? this.bullets.filter((b) => b.kind === 'mortar' || this.tanks[b.owner].team === t.team || DMath.hypot(b.x - t.x, b.y - t.y) <= this.config.fog.radius) : this.bullets).map((b) => this.bulletView(b)),
         pickups: this.pickups.map((p) => ({ ...p })),
         zone: { ...zone },
         hill: hill ? { ...hill } : null,
+        meteors: this.meteors.map((m) => ({ ...m })),
         map: t.privateMap,
         config: this.frozenConfig,
         recentEvents: this.events.slice(t.eventCursor),
@@ -316,6 +344,81 @@ export class Match {
         t.thought = { intent: 'Brain crashed: idling.', state: 'ERROR' };
         this.emit({ type: 'brainError', tick: this.tick, tank: t.id, message: String((err as Error)?.message ?? err) });
       }
+    }
+  }
+
+  /** Fog of war: what tank `t` knows about rival `o` right now. */
+  private visible(t: Tank, o: Tank): boolean {
+    return this.tick < o.revealUntil || DMath.hypot(o.x - t.x, o.y - t.y) <= this.config.fog.radius + o.spec.radius;
+  }
+
+  private sense(t: Tank, o: Tank): TankView {
+    if (this.visible(t, o)) {
+      const v = this.view(o);
+      t.memory.set(o.id, { ...v, seen: this.tick });
+      return v;
+    }
+    const m = t.memory.get(o.id);
+    return m ? { ...m } : { ...this.view(o), seen: 0 };
+  }
+
+  /** Meteors mutator: telegraph salvos, then land them. */
+  private stepMeteors() {
+    const cfg = this.config.meteors;
+    if (!cfg.enabled) return;
+    const keep: MeteorView[] = [];
+    for (const m of this.meteors) {
+      m.eta--;
+      if (m.eta > 0) {
+        keep.push(m);
+        continue;
+      }
+      const victims: number[] = [];
+      for (const t of this.tanks) {
+        if (!t.alive) continue;
+        const d = DMath.hypot(t.x - m.x, t.y - m.y);
+        const reach = m.radius + t.spec.radius;
+        if (d < reach) victims.push(t.id);
+      }
+      this.emit({ type: 'meteor', tick: this.tick, meteor: m.id, x: m.x, y: m.y, radius: m.radius, victims });
+      for (const id of victims) {
+        const t = this.tanks[id];
+        const d = DMath.hypot(t.x - m.x, t.y - m.y);
+        const falloff = 1 - 0.4 * clamp(d / (m.radius + t.spec.radius), 0, 1);
+        if (t.alive) this.damage(t, cfg.damage * falloff * this.config.damageScale, null, 'meteor');
+      }
+      const { cols, rows } = this.map;
+      for (let r = Math.max(0, Math.floor(m.y - m.radius)); r <= Math.min(rows - 1, Math.floor(m.y + m.radius)); r++) {
+        for (let c = Math.max(0, Math.floor(m.x - m.radius)); c <= Math.min(cols - 1, Math.floor(m.x + m.radius)); c++) {
+          if (this.map.walls[r * cols + c] !== CRATE) continue;
+          if (DMath.hypot(clamp(m.x, c, c + 1) - m.x, clamp(m.y, r, r + 1) - m.y) < m.radius) this.hitCrate(r * cols + c, this.config.crate.hp);
+        }
+      }
+    }
+    this.meteors = keep;
+    if (this.tick === 0 || this.tick % cfg.interval !== 0) return;
+    // A salvo: one strike near each of a few random living tanks (where they are NOW,
+    // so moving targets dodge), the rest anywhere on open floor.
+    const alive = this.tanks.filter((t) => t.alive);
+    for (let k = 0; k < cfg.count; k++) {
+      let x = 0;
+      let y = 0;
+      let ok = false;
+      for (let attempt = 0; attempt < 20 && !ok; attempt++) {
+        if (k < cfg.count - 1 && alive.length) {
+          const target = alive[this.meteorRng.int(0, alive.length - 1)];
+          x = target.x + this.meteorRng.range(-1.2, 1.2);
+          y = target.y + this.meteorRng.range(-1.2, 1.2);
+        } else {
+          x = this.meteorRng.range(1, this.map.cols - 1);
+          y = this.meteorRng.range(1, this.map.rows - 1);
+        }
+        ok = x > 0.5 && y > 0.5 && x < this.map.cols - 0.5 && y < this.map.rows - 0.5 && !isWall(this.map, Math.floor(x), Math.floor(y));
+      }
+      if (!ok) continue;
+      const m: MeteorView = { id: this.nextMeteorId++, x, y, radius: cfg.radius, eta: cfg.telegraph };
+      this.meteors.push(m);
+      this.emit({ type: 'meteorWarn', tick: this.tick, meteor: m.id, x, y, eta: m.eta });
     }
   }
 
@@ -376,10 +479,12 @@ export class Match {
       if (w.projectile === 'beam') {
         t.charge = w.charge ?? 1;
         t.cooldown = w.cooldown + t.charge;
+        t.revealUntil = this.tick + t.charge + this.config.fog.revealTicks;
         this.emit({ type: 'charge', tick: this.tick, tank: t.id });
         continue;
       }
-      t.cooldown = t.spec.weapon === 'chaos' ? WEAPONS.chaos.cooldown : w.cooldown;
+      t.cooldown = t.spec.weapon === 'chaos' ? weaponFor('chaos', this.config).cooldown : w.cooldown;
+      t.revealUntil = this.tick + this.config.fog.revealTicks;
       t.stats.shots++;
       const id = this.nextBulletId++;
       this.emit({ type: 'shot', tick: this.tick, tank: t.id, bullet: id, weapon: kind });
@@ -433,7 +538,7 @@ export class Match {
           push(mk(id, t.turret, w.speed, { bounces: w.bounces ?? 0 }));
           break;
         default:
-          push(mk(id, t.turret, w.speed));
+          push(mk(id, t.turret, w.speed, w.bounces ? { bounces: w.bounces } : {}));
       }
     }
   }
@@ -520,7 +625,7 @@ export class Match {
         if (isWallAt(this.map, b.x, b.y)) {
           const c = Math.floor(b.x);
           const r = Math.floor(b.y);
-          if (b.kind === 'ricochet' && (b.bounces ?? 0) > 0 && isSolid(this.map, c, r)) {
+          if ((b.kind === 'ricochet' || b.kind === 'shell') && (b.bounces ?? 0) > 0 && isSolid(this.map, c, r)) {
             // Reflect off the face we crossed.
             const xWall = isWall(this.map, c, Math.floor(py));
             const yWall = isWall(this.map, Math.floor(px), r);
@@ -672,7 +777,7 @@ export class Match {
       t.deathTick = this.tick;
       t.killedBy = by;
       if (by !== null) this.tanks[by].stats.kills++;
-      this.emit({ type: 'kill', tick: this.tick, killer: by, victim: t.id, cause: by === null ? 'zone' : 'weapon', weapon: source });
+      this.emit({ type: 'kill', tick: this.tick, killer: by, victim: t.id, cause: by !== null ? 'weapon' : source === 'meteor' ? 'meteor' : 'zone', weapon: source });
     }
   }
 
@@ -842,6 +947,8 @@ export class Match {
         pickups: this.pickups,
         walls: Array.from(this.map.walls).join(''),
         events: this.events.length,
+        // Mutator state joins the fingerprint only when it exists, so plain matches keep their old hashes.
+        ...(this.config.meteors.enabled ? { meteors: this.meteors.map((m) => [m.id, m.x, m.y, m.eta]) } : {}),
       }),
     );
   }
@@ -864,6 +971,10 @@ export class Match {
       pickups: this.pickups.map((p) => ({ ...p })),
       zone: this.zone(),
       hill: this.hill(),
+      meteors: this.meteors.map((m) => ({ ...m })),
+      fog: this.config.fog.enabled
+        ? this.tanks.map((t) => (t.alive ? [...t.memory.values()].filter((v) => this.tanks[v.id].alive && !this.visible(t, this.tanks[v.id])).map((v) => ({ id: v.id, x: v.x, y: v.y, seen: v.seen ?? 0 })) : null))
+        : null,
       walls: this.wallsSnap,
       crateHp: this.crateSnap,
       thoughts: this.tanks.map((t) => t.thought),
